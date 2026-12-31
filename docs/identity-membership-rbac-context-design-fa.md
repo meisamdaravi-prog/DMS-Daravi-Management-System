@@ -51,7 +51,7 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 
 مدیر ارشد سامانه در لایه Platform و بالاتر از Company قرار دارد؛ این اختیار با `company_admin` یک شرکت تفاوت دارد و از عضویت شرکت/شعبه حاصل نمی‌شود.
 
-- کاتالوگ مستقل Platform شامل `platform.permission.delegate`، `platform.company_admin.bootstrap`، `platform.company_admin.manage`، `platform.aggregate_report.grant`، `platform.security_policy.manage`، `platform.mfa.account.manage`، `platform.account_recovery.manage` و `platform.account_recovery.delegate` است. هرکدام مجوز مستقل، قابل لغو و ممیزی‌شده‌اند؛ `platform.account_recovery.delegate` فقط اجازه تفویض مجوزهای بازیابی را می‌دهد و به‌تنهایی عملیات بازیابی حساب نیست.
+- کاتالوگ مستقل Platform شامل `platform.permission.delegate`، `platform.company_admin.bootstrap`، `platform.company_admin.manage`، `platform.aggregate_report.grant`، `platform.security_policy.manage`، `platform.mfa.account.manage` و `platform.account_recovery.manage` است. هرکدام مجوز مستقل، قابل لغو و ممیزی‌شده‌اند؛ `platform.account_recovery.delegate` فقط اجازه تفویض مجوزهای بازیابی را می‌دهد و به‌تنهایی عملیات بازیابی حساب نیست.
 - انتساب این اختیارات باید صریح، قابل لغو و ممیزی‌شده باشد. `is_staff` و `is_superuser` جایگزین آن نیستند.
 - مدیر ارشد می‌تواند نخستین `company_admin` را تعریف کند؛ هیچ شخص از پیش‌تعیین‌شده یا الزام محصولی برای هویت ثابت مدیر شرکت وجود ندارد.
 - مدیر ارشد می‌تواند اختیارهای محدود مدیریت سیاست امنیتی و بازیابی حساب را به کاربران منتخب تفویض کند.
@@ -637,7 +637,7 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 | Platform | `platform.security_policy.manage` | platform | مدیریت سیاست کلی امنیت و MFA |
 | Platform | `platform.mfa.account.manage` | platform | مدیریت عامل دوم حساب‌های منتخب |
 | Platform | `platform.account_recovery.manage` | platform | اجرای بازیابی حساب با تفکیک وظایف |
-| Platform | `platform.account_recovery.delegate` | platform | تفویض محدود مجوزهای بازیابی |
+
 
 قواعد غیرقابل‌واگذاری:
 - `report.company_aggregate` قابل انتخاب در نقش سفارشی نیست؛ فقط نقش سیستمی `company_admin` آن را در baseline دارد و حسابداران منتخب از CompanyPermissionGrant مستقیم دریافت می‌کنند.
