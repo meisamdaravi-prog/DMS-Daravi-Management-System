@@ -40,6 +40,15 @@ jobs:
       - name: Django system check
         run: python manage.py check --settings=dms_preview.test
 
+      - name: Production settings smoke check
+        env:
+          DJANGO_SETTINGS_MODULE: dms_preview.production
+          DMS_SECRET_KEY: ci-only-placeholder-secret-key-with-at-least-fifty-characters-000000
+          DMS_ALLOWED_HOSTS: ci.example.invalid
+          DMS_CSRF_TRUSTED_ORIGINS: https://ci.example.invalid
+          DMS_DATABASE_URL: postgresql://ci_user:ci_password@127.0.0.1:5432/dms_ci
+        run: python manage.py check
+
       - name: Check migration drift
         run: python manage.py makemigrations --check --dry-run --settings=dms_preview.test
 
