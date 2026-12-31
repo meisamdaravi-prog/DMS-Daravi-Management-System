@@ -29,6 +29,14 @@ class JournalTests(TestCase):
         with self.assertRaises(ValueError):
             transition_journal(journal.pk, "approved", "manager")
 
+    def test_creator_cannot_approve_own_journal(self):
+        journal = self.register()
+        with self.assertRaises(ValueError):
+            transition_journal(journal.pk, "approved", "tester")
+        journal.refresh_from_db()
+        self.assertEqual(journal.status, "registered")
+        self.assertEqual(official_lines().count(), 0)
+
     def test_unbalanced_rejected(self):
         with self.assertRaises(ValueError):
             self.register(99)
