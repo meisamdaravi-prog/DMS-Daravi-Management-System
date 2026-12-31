@@ -357,3 +357,14 @@ class IdentityHttpBoundaryTests(TestCase):
         expected=f"user:{self.accountant.pk}"
         self.assertEqual(attachment.actor_reference,expected)
         self.assertEqual(event.actor_reference,expected)
+
+    def test_cross_branch_operation_detail_edit_and_settlement_are_hidden(self):
+        self.client.force_login(self.accountant)
+        self._select_branch(self.branch_a.pk)
+        for path in (
+            f"/operations/{self.foreign_invoice.pk}/",
+            f"/operations/{self.foreign_invoice.pk}/edit/",
+            f"/operations/{self.foreign_invoice.pk}/allocate/",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code,404)
