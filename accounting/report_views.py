@@ -1,7 +1,7 @@
 from .localization import tr_lazy
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import FileResponse
-from django.core.files.storage import default_storage
+from .private_storage import private_file_storage
 from django import forms
 from .models import FiscalYear, Branch, Account, Detail, Attachment, DocumentEvent, Journal, FinancialDocument, FiscalPeriod
 from .reports import ledger, trial
@@ -54,7 +54,7 @@ def attachment_add(request, kind, pk):
 
 def attachment_download(request, pk):
     attachment = get_object_or_404(Attachment, pk=pk)
-    return FileResponse(default_storage.open(attachment.file_reference, "rb"),
+    return FileResponse(private_file_storage().open(attachment.file_reference, "rb"),
                         as_attachment=True, filename=attachment.original_name)
 
 def correction_create(request, pk):
