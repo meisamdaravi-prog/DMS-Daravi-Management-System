@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.core.management import call_command
 
-from accounting.models import Branch, Company, FinancialDocument, FiscalYear, Item, Unit
+from accounting.models import Branch, Company, FinancialDocument, FiscalPeriod, FiscalYear, Item, Unit
 from identity.access_models import (
     BranchMembership,
     CompanyMembership,
@@ -42,9 +42,20 @@ class SensitiveRoutePermissionTests(TestCase):
         cls.year = FiscalYear.objects.create(
             name="1405-route", starts_on=date(2026, 3, 21), ends_on=date(2027, 3, 20)
         )
+        cls.period = FiscalPeriod.objects.create(
+            year=cls.year, name="Farvardin-route",
+            starts_on=date(2026, 3, 21), ends_on=date(2026, 4, 20),
+        )
         cls.invoice = FinancialDocument.objects.create(
             kind="sale", branch=cls.branch, year=cls.year,
             financial_date=date(2026, 4, 1), total=1000, status="registered",
+        )
+        cls.foreign_branch = Branch.objects.create(
+            company=cls.company, name="Foreign Route Branch", code="S2"
+        )
+        cls.foreign_invoice = FinancialDocument.objects.create(
+            kind="sale", branch=cls.foreign_branch, year=cls.year,
+            financial_date=date(2026, 4, 2), total=2000, status="registered",
         )
         unit = Unit.objects.create(name="Route Unit")
         cls.item = Item.objects.create(code="ROUTE-ITEM", name="Route Item", unit=unit)
@@ -76,3 +87,19 @@ class SensitiveRoutePermissionTests(TestCase):
         self._select_branch()
         response = self.client.post(f"/void/sale/{self.invoice.pk}/")
         self.assertEqual(response.status_code, 403)
+
+    def test_sales_invoice_void_checks_branch_ownership_after_specific_permission(self):
+        accountant_role = Role.objects.get(company=self.company, code="accountant")
+        sales_void = Permission.objects.get(code="invoice.sales.void")
+        RolePermission.objects.create(role=accountant_role, permission=sales_void)
+        self.client.force_login(self.accountant)
+        self._select_branch()
+        response = self.client.post(f"/void/sale/{self.foreign_invoice.pk}/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_period_close_is_company_admin_only(self):
+        self.client.force_login(self.accountant)
+        self._select_branch()
+        self.assertEqual(self.client.get(f"/close/period/{self.period.pk}/").status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(f"/close/period/{self.period.pk}/").status_code, 200)
