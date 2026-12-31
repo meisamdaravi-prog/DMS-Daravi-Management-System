@@ -6,7 +6,8 @@ from django.test import TestCase, override_settings
 from accounting.models import DocumentEvent
 from django.utils import timezone
 
-from accounting.models import Attachment, Branch, Company, FinancialDocument, FiscalPeriod, FiscalYear, Journal
+from accounting.models import Account, Attachment, Branch, Company, FinancialDocument, FiscalPeriod, FiscalYear, Journal
+from accounting.services import register_journal, transition_journal
 from identity.access import resolve_active_context, visible_attachments
 from identity.access_models import BranchMembership, CompanyMembership, CompanyPermissionGrant, Permission, PlatformPermissionGrant, Role, RoleAssignment
 from django.core.management import call_command
@@ -305,6 +306,42 @@ class IdentityHttpBoundaryTests(TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code,404)
+
+    def test_journal_approval_requires_a_different_authenticated_actor(self):
+        cash = Account.objects.create(
+            code="HTTP-CASH", name="HTTP Cash", level=3, category="asset"
+        )
+        revenue = Account.objects.create(
+            code="HTTP-REV", name="HTTP Revenue", level=3, category="revenue"
+        )
+        journal = register_journal(
+            year=self.year,
+            period=self.period,
+            branch=self.branch_a,
+            date=date(2026, 4, 7),
+            actor=f"user:{self.sales_user.pk}",
+            lines=[
+                {"account": cash, "debit": 1000, "credit": 0},
+                {"account": revenue, "debit": 0, "credit": 1000},
+            ],
+        )
+        with self.assertRaises(ValueError):
+            transition_journal(journal.pk, "approved", f"user:{self.sales_user.pk}")
+        journal.refresh_from_db()
+        self.assertEqual(journal.status, "registered")
+
+        self.client.force_login(self.approver_user)
+        self._select_branch(self.branch_a.pk)
+        response = self.client.post(
+            f"/journals/{journal.pk}/transition/", {"target": "approved"}
+        )
+        self.assertEqual(response.status_code, 302)
+        journal.refresh_from_db()
+        self.assertEqual(journal.status, "approved")
+        approval_event = DocumentEvent.objects.get(
+            object_type="journal", object_id=journal.pk, action="approved"
+        )
+        self.assertEqual(approval_event.actor_reference, f"user:{self.approver_user.pk}")
 
     def test_cross_branch_journal_transition_is_hidden_from_authorized_approver(self):
         self.client.force_login(self.approver_user)
