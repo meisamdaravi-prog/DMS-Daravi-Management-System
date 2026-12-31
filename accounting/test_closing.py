@@ -23,7 +23,7 @@ class ClosingTests(TestCase):
             date=self.year.starts_on,lines=self.lines,actor="test")
         with self.assertRaises(ValueError): close_year(self.year.pk,"test")
         with self.assertRaises(ValueError): close_period(self.period.pk,"test")
-        transition_journal(j.pk,"approved","test")
+        transition_journal(j.pk,"approved","approver")
         transition_journal(j.pk,"final","test")
         close_year(self.year.pk,"test")
         self.year.refresh_from_db()
