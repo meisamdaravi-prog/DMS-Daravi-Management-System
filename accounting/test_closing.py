@@ -37,7 +37,7 @@ class ClosingTests(TestCase):
         transition_journal(opening.pk,"approved","approver")
         movement=register_journal(year=self.year,period=self.period,branch=self.branch,
             date=self.year.starts_on+timedelta(days=10),lines=self.lines,actor="test")
-        transition_journal(movement.pk,"approved","test")
+        transition_journal(movement.pk,"approved","approver")
         columns,rows=balance_rows(mode="trial",year=self.year,start=self.year.starts_on+timedelta(days=5))
         cash=next(row for row in rows if row[0]=="102")
         self.assertEqual(cash[2:],("100","0","100","0","200","0"))
