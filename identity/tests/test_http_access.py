@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from accounting.models import DocumentEvent
 from django.utils import timezone
 
-from accounting.models import Account, Attachment, Branch, Company, FinancialDocument, FiscalPeriod, FiscalYear, Journal
+from accounting.models import Account, Attachment, Branch, Company, FinancialDocument, FiscalPeriod, FiscalYear, Journal, PostingDefaults
 from accounting.services import register_journal, transition_journal
 from identity.access import resolve_active_context, visible_attachments
 from identity.access_models import BranchMembership, CompanyMembership, CompanyPermissionGrant, Permission, PlatformPermissionGrant, Role, RoleAssignment
@@ -35,6 +35,9 @@ class IdentityHttpBoundaryTests(TestCase):
         cls.branch_manager_user = User.objects.create_user(
             username="http-branch-manager", password="Test-Password-123!"
         )
+        cls.company_admin_user = User.objects.create_user(
+            username="http-company-admin", password="Test-Password-123!"
+        )
         cls.accountant_company_membership = CompanyMembership.objects.create(
             user=cls.accountant, company=cls.company
         )
@@ -59,6 +62,9 @@ class IdentityHttpBoundaryTests(TestCase):
         cls.branch_manager_branch_membership = BranchMembership.objects.create(
             company_membership=cls.branch_manager_company_membership, branch=cls.branch_a
         )
+        cls.company_admin_membership = CompanyMembership.objects.create(
+            user=cls.company_admin_user, company=cls.company
+        )
         RoleAssignment.objects.create(
             company_membership=cls.accountant_company_membership,
             branch_membership=cls.accountant_branch_membership,
@@ -78,6 +84,11 @@ class IdentityHttpBoundaryTests(TestCase):
             company_membership=cls.branch_manager_company_membership,
             branch_membership=cls.branch_manager_branch_membership,
             role=Role.objects.get(company=cls.company, code="branch_manager"),
+        )
+        RoleAssignment.objects.create(
+            company_membership=cls.company_admin_membership,
+            branch_membership=None,
+            role=Role.objects.get(company=cls.company, code="company_admin"),
         )
         cls.year = FiscalYear.objects.create(
             name="1405-http", starts_on=date(2026, 3, 21), ends_on=date(2027, 3, 20)
@@ -350,6 +361,13 @@ class IdentityHttpBoundaryTests(TestCase):
             f"/journals/{self.foreign_journal.pk}/transition/",{"target":"approved"}
         )
         self.assertEqual(response.status_code,404)
+
+    def test_posting_settings_get_does_not_create_defaults(self):
+        self.client.force_login(self.company_admin_user)
+        before = PostingDefaults.objects.count()
+        response = self.client.get("/posting-settings/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(PostingDefaults.objects.count(), before)
 
     def test_inactive_account_loses_http_access_immediately(self):
         self.client.force_login(self.accountant)
