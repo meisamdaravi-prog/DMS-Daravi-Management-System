@@ -120,12 +120,18 @@ class IdentityAccessMiddleware(MiddlewareMixin):
             return either("master.view", "master.branch.view")
         if route == "catalog_create":
             key = request.resolver_match.kwargs.get("key")
-            return company("branch.manage") if key == "branch" else branch("master.branch.create")
+            if key == "branch":
+                return company("branch.manage")
+            # Account, Detail, Party, Unit, Item, FiscalYear and FiscalPeriod
+            # are company-wide master data, not branch-owned records.
+            return company("master.create")
         if route == "catalog_edit":
             key = request.resolver_match.kwargs.get("key")
             if key == "branch":
                 return company("branch.manage")
-            return branch("master.branch.edit" if method == "POST" else "master.branch.view")
+            if method == "POST":
+                return company("master.edit")
+            return either("master.view", "master.branch.view")
         if route == "catalog_delete":
             return company("master.deactivate")
         if route == "journal_transition":
@@ -138,7 +144,12 @@ class IdentityAccessMiddleware(MiddlewareMixin):
             return branch(code) if code else None
         if route == "document_void":
             kind = request.resolver_match.kwargs.get("kind")
-            return branch("journal.void" if kind == "journal" else "operation.void")
+            code = {
+                "journal": "journal.void",
+                "sale": "invoice.sales.void",
+                "purchase": "invoice.purchase.void",
+            }.get(kind, "operation.void")
+            return branch(code)
         if route == "invoice_compose":
             return branch("invoice.sales.create") if method == "POST" and request.POST.get("kind") == "sale" else (
                 branch("invoice.purchase.create") if method == "POST" and request.POST.get("kind") == "purchase"
