@@ -38,6 +38,7 @@ PERMISSION_CATALOG = [
     ("fiscal_period.view", "company", True, False, False),
     ("fiscal_period.branch.view", "branch", True, False, False),
     ("fiscal_period.close", "company", False, False, False),
+    ("fiscal_year.close", "company", False, False, False),
     ("fiscal_period.reopen", "company", False, False, False),
     ("membership.company.view", "company", False, False, False),
     ("membership.company.invite", "company", False, False, False),
@@ -65,7 +66,7 @@ PERMISSION_CATALOG = [
 ROLE_GRANTS = {
     "company_admin": {
         "branch.manage", "master.view", "master.create", "master.edit", "master.deactivate",
-        "report.company_aggregate", "fiscal_period.view", "fiscal_period.close",
+        "report.company_aggregate", "fiscal_period.view", "fiscal_period.close", "fiscal_year.close",
         "membership.company.view", "membership.company.invite", "membership.company.revoke",
         "invoice.sales.edit.grant",
         "role.view", "role.create", "role.edit", "role.deactivate", "role.assign",
