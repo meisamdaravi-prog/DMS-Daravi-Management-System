@@ -228,10 +228,12 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 
 مجوز مستقیم گزارش تجمیعی حسابداران نیز از Role مستقل است:
 
-- `CompanyPermissionGrant`: شامل CompanyMembership، Permission با scope=company و direct_grant_allowed، صادرکننده Platform مجاز، زمان صدور و اطلاعات لغو.
+- `CompanyPermissionGrant`: شامل CompanyMembership، Permission با scope=company و direct_grant_allowed، صادرکننده Platform مجاز، زمان صدور و اطلاعات لغو. در نسخه اول فقط `report.company_aggregate` از این مسیر grant مستقیم می‌گیرد.
+- `BranchPermissionGrant`: شامل BranchMembership، Permission با scope=branch و direct_grant_allowed، صادرکننده مجاز company_admin، زمان صدور و اطلاعات لغو. در نسخه اول فقط `invoice.sales.edit` از این مسیر grant مستقیم می‌گیرد؛ BranchMembership و CompanyMembership هر دو باید فعال باشند.
 - در نسخه اول فقط `report.company_aggregate` از این مسیر grant مستقیم می‌گیرد؛ گیرنده باید CompanyMembership فعال داشته باشد.
 - grant به یک شرکت محدود است، قابل لغو و AuditEvent آن شامل actor، target، scope، before/after و correlation id است.
 - این grant فقط سرویس گزارش تجمیعی را مجاز می‌کند و هرگز وارد QuerySet عمومی اسناد یا ActiveContext شعبه‌ای نمی‌شود.
+- BranchPermissionGrant فقط در BranchMembership متناظر معتبر است؛ اعطای آن به یک شعبه هیچ اثری بر شعبه دیگر ندارد و با لغو عضویت شعبه‌ای فوراً بی‌اثر می‌شود.
 
 ### 3.9 ریشه اعتماد Platform
 
@@ -591,7 +593,8 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 | اسناد | `journal.void` | branch | ابطال Journal در حدود قواعد مالی |
 | فاکتور فروش | `invoice.sales.view` | branch | مشاهده فاکتورهای فروش شعبه |
 | فاکتور فروش | `invoice.sales.create` | branch | ایجاد فاکتور فروش ریالی |
-| فاکتور فروش | `invoice.sales.edit` | branch | اصلاح فاکتور فروش فقط با مجوز مستقل |
+| فاکتور فروش | `invoice.sales.edit` | branch | اصلاح فاکتور فروش فقط با BranchPermissionGrant مستقیم و مستقل |
+| فاکتور فروش | `invoice.sales.edit.grant` | company | صدور/لغو مجوز مستقل اصلاح فاکتور فروش برای کاربر شعبه؛ فقط company_admin |
 | فاکتور فروش | `invoice.sales.void` | branch | ابطال فاکتور فروش در حدود قواعد مالی |
 | فاکتور خرید | `invoice.purchase.view` | branch | مشاهده فاکتورهای خرید شعبه |
 | فاکتور خرید | `invoice.purchase.create` | branch | ایجاد فاکتور خرید ریالی |
@@ -670,8 +673,9 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 | `journal.void` | — | — | — | — | — | — |
 | `invoice.sales.view` | — | ✓ | ✓ | ✓ | — | — |
 | `invoice.sales.create` | — | — | ✓ | ✓ | — | — |
-| `invoice.sales.edit` | — | — | — | — | — | — |
+| `invoice.sales.edit` | —* | — | —* | —* | — | — |
 | `invoice.sales.void` | — | — | — | — | — | — |
+| `invoice.sales.edit.grant` | ✓ | — | — | — | — | — |
 | `invoice.purchase.view` | — | ✓ | ✓ | — | — | — |
 | `invoice.purchase.create` | — | — | ✓ | — | — | — |
 | `invoice.purchase.edit` | — | — | — | — | — | — |
@@ -731,7 +735,7 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 **accountant**
 - نقش شعبه‌ای برای ثبت و ویرایش اسناد حسابداری و فاکتورهای خرید/فروش و عملیات مالی/تسویه همان شعبه.
 - نمی‌تواند سندی را که خودش ثبت کرده تأیید کند؛ در baseline هیچ `journal.approve` ندارد.
-- اصلاح فاکتور فروش، ابطال اسناد، قطعی‌سازی و بازگشایی دوره مجوز جداگانه می‌خواهند.
+- اصلاح فاکتور فروش در baseline هیچ نقشی فعال نیست؛ فقط کاربر منتخب با BranchPermissionGrant مستقل می‌تواند آن را انجام دهد. صدور/لغو این grant در اختیار company_admin است. ابطال اسناد، قطعی‌سازی و بازگشایی دوره نیز مجوز جداگانه می‌خواهند.
 - دسترسی گزارش تجمیعی فقط با grant مستقل حسابدار منتخب است.
 
 **sales_operator**
