@@ -147,7 +147,7 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 | scope | platform / company / branch / personal |
 | description | توضیح دقیق اثر مجوز |
 | is_assignable | آیا در نقش سفارشی قابل انتخاب است؟ |
-| direct_grant_only | آیا فقط از مسیر CompanyPermissionGrant قابل اعطا است؟ |
+| direct_grant_allowed | آیا فقط از مسیر CompanyPermissionGrant قابل اعطا است؟ |
 | is_delegable | آیا دارنده مجوز Platform می‌تواند آن را تفویض کند؟ |
 | is_active | فعال بودن در نسخه جاری کاتالوگ |
 
@@ -228,7 +228,7 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 
 مجوز مستقیم گزارش تجمیعی حسابداران نیز از Role مستقل است:
 
-- `CompanyPermissionGrant`: شامل CompanyMembership، Permission با scope=company و direct_grant_only، صادرکننده Platform مجاز، زمان صدور و اطلاعات لغو.
+- `CompanyPermissionGrant`: شامل CompanyMembership، Permission با scope=company و direct_grant_allowed، صادرکننده Platform مجاز، زمان صدور و اطلاعات لغو.
 - در نسخه اول فقط `report.company_aggregate` از این مسیر grant مستقیم می‌گیرد؛ گیرنده باید CompanyMembership فعال داشته باشد.
 - grant به یک شرکت محدود است، قابل لغو و AuditEvent آن شامل actor، target، scope، before/after و correlation id است.
 - این grant فقط سرویس گزارش تجمیعی را مجاز می‌کند و هرگز وارد QuerySet عمومی اسناد یا ActiveContext شعبه‌ای نمی‌شود.
@@ -574,9 +574,10 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 - اجرای فرمان در محیط اشتباه یا بدون `--confirm` تولیدی: رد.
 - هیچ endpoint عمومی برای Bootstrap وجود ندارد.
 
+
 ## 16. کاتالوگ دقیق Permissionهای فاز اول
 
-Permissionها باید granular، ثابت و seedشده از کد باشند. نام‌های زیر قرارداد پیشنهادی canonical هستند؛ هر Permission دقیقاً یک scope و یک معنای عملیاتی دارد.
+Permissionها granular، ثابت و seedشده از کد هستند. هر Permission دقیقاً یک scope دارد؛ نقش شعبه‌ای فقط Permissionهای branch-scope و نقش شرکتی فقط Permissionهای company-scope می‌گیرد. Permissionهای Platform نیز فقط از مسیر PlatformPermissionGrant معتبرند.
 
 | حوزه | Permission | Scope | اثر مجاز |
 |---|---|---|---|
@@ -589,7 +590,7 @@ Permissionها باید granular، ثابت و seedشده از کد باشند. 
 | اسناد | `journal.void` | branch | ابطال Journal در حدود قواعد مالی |
 | فاکتور فروش | `invoice.sales.view` | branch | مشاهده فاکتورهای فروش شعبه |
 | فاکتور فروش | `invoice.sales.create` | branch | ایجاد فاکتور فروش ریالی |
-| فاکتور فروش | `invoice.sales.edit` | branch | اصلاح فاکتور فروش فقط در وضعیت/مهلت مجاز؛ مجوز مستقل |
+| فاکتور فروش | `invoice.sales.edit` | branch | اصلاح فاکتور فروش فقط با مجوز مستقل |
 | فاکتور فروش | `invoice.sales.void` | branch | ابطال فاکتور فروش در حدود قواعد مالی |
 | فاکتور خرید | `invoice.purchase.view` | branch | مشاهده فاکتورهای خرید شعبه |
 | فاکتور خرید | `invoice.purchase.create` | branch | ایجاد فاکتور خرید ریالی |
@@ -600,37 +601,48 @@ Permissionها باید granular، ثابت و seedشده از کد باشند. 
 | عملیات مالی | `operation.edit` | branch | اصلاح عملیات غیرقطعی در حدود قواعد مالی |
 | عملیات مالی | `operation.void` | branch | ابطال عملیات مالی در حدود قواعد مالی |
 | تسویه | `settlement.view` | branch | مشاهده تخصیص‌ها و تسویه‌های همان شعبه |
-| تسویه | `settlement.create` | branch | ایجاد تخصیص/تسویه مجاز؛ cross-branch همچنان ممنوع |
+| تسویه | `settlement.create` | branch | ایجاد تخصیص/تسویه همان شعبه؛ cross-branch ممنوع |
 | گزارش | `report.view` | branch | مشاهده گزارش شعبه فعال |
 | گزارش | `report.print` | branch | چاپ گزارش همان شعبه |
-| گزارش | `report.company_aggregate` | company | فقط گزارش تجمیعی شرکت؛ نه دسترسی به جزئیات اسناد شعب دیگر |
+| گزارش | `report.company_aggregate` | company | فقط گزارش تجمیعی؛ direct_grant_allowed=true و is_assignable=false |
 | پیوست | `attachment.view` | branch | مشاهده/دانلود پیوست سند مجاز همان شعبه |
 | پیوست | `attachment.upload` | branch | بارگذاری پیوست برای سند مجاز همان شعبه |
-| کاتالوگ | `master.view` | company | مشاهده داده‌های پایه مشترک |
-| کاتالوگ | `master.create` | company | ایجاد Party/Unit/Item/Account/Detail مجاز |
-| کاتالوگ | `master.edit` | company | ویرایش داده‌های پایه در حدود قواعد ارجاع |
-| کاتالوگ | `master.deactivate` | company | غیرفعال‌سازی؛ حذف فیزیکی داده استفاده‌شده ممنوع |
-| دوره مالی | `fiscal_period.view` | company | مشاهده وضعیت دوره‌های مالی |
+| اطلاعات پایه | `master.view` | company | مشاهده کاتالوگ مشترک در سطح شرکت |
+| اطلاعات پایه | `master.branch.view` | branch | مشاهده کاتالوگ مشترک از context شعبه |
+| اطلاعات پایه | `master.branch.create` | branch | ایجاد داده پایه مشترک از context شعبه؛ اثر در کل شرکت |
+| اطلاعات پایه | `master.branch.edit` | branch | ویرایش داده پایه مشترک از context شعبه؛ اثر در کل شرکت |
+| اطلاعات پایه | `master.deactivate` | company | غیرفعال‌سازی داده پایه؛ حذف فیزیکی داده استفاده‌شده ممنوع |
+| دوره مالی | `fiscal_period.view` | company | مشاهده وضعیت دوره‌ها در سطح شرکت |
+| دوره مالی | `fiscal_period.branch.view` | branch | مشاهده دوره‌های لازم برای عملیات شعبه فعال |
 | دوره مالی | `fiscal_period.close` | company | بستن دوره با قواعد قطعی حسابداری |
-| دوره مالی | `fiscal_period.reopen` | company | بازگشایی دوره؛ مجوز حساس مستقل |
-| عضویت | `membership.view` | company/branch | مشاهده عضویت‌ها فقط در scope مجاز |
-| عضویت | `membership.invite` | branch یا company | دعوت کاربر به scope مجاز، بدون اعطای نقش |
-| عضویت | `membership.revoke` | branch یا company | لغو عضویت در scope مجاز، بدون انتساب/تغییر نقش |
-| نقش | `role.view` | company | مشاهده نقش‌ها و grants |
+| دوره مالی | `fiscal_period.reopen` | company | بازگشایی دوره با مجوز حساس مستقل |
+| عضویت شرکت | `membership.company.view` | company | مشاهده عضویت‌های شرکت |
+| عضویت شرکت | `membership.company.invite` | company | دعوت به عضویت شرکت یا شعبه، بدون اعطای نقش |
+| عضویت شرکت | `membership.company.revoke` | company | لغو عضویت شرکت یا شعبه در scope مجاز |
+| عضویت شعبه | `membership.branch.view` | branch | مشاهده عضویت‌های همان شعبه |
+| عضویت شعبه | `membership.branch.invite` | branch | دعوت به همان شعبه، بدون اعطای نقش |
+| عضویت شعبه | `membership.branch.revoke` | branch | لغو عضویت همان شعبه؛ بدون لغو CompanyMembership |
+| نقش | `role.view` | company | مشاهده نقش‌ها و grants شرکت |
 | نقش | `role.create` | company | ساخت نقش سفارشی محدود به ceiling |
 | نقش | `role.edit` | company | تغییر نقش سفارشی محدود به ceiling |
 | نقش | `role.deactivate` | company | غیرفعال‌سازی نقش سفارشی |
-| نقش | `role.assign` | company/branch | انتساب نقش از فهرست مجاز و زیر سقف واگذارکننده |
+| نقش | `role.assign` | company | انتساب نقش پایه/سفارشی در scope مجاز |
 | تنظیمات | `settings.view` | company | مشاهده تنظیمات کسب‌وکاری |
 | تنظیمات | `settings.manage` | company | مدیریت تنظیمات مجاز شرکت |
-| حساب کاربری | `user.manage` | company | مدیریت وضعیت حساب در حدود سیاست امنیتی؛ بدون مشاهده/تغییر رمز |
+| حساب کاربری | `user.manage` | company | مدیریت وضعیت حساب در حدود سیاست؛ بدون مشاهده/تغییر رمز |
+| Platform | `platform.company_admin.bootstrap` | platform | Bootstrap نخستین مدیر شرکت |
+| Platform | `platform.company_admin.manage` | platform | مدیریت/جایگزینی مدیر شرکت |
+| Platform | `platform.aggregate_report.grant` | platform | صدور/لغو grant گزارش تجمیعی حسابداران منتخب |
+| Platform | `platform.security_policy.manage` | platform | مدیریت سیاست کلی امنیت و MFA |
+| Platform | `platform.mfa.account.manage` | platform | مدیریت عامل دوم حساب‌های منتخب |
+| Platform | `platform.account_recovery.manage` | platform | اجرای بازیابی حساب با تفکیک وظایف |
+| Platform | `platform.account_recovery.delegate` | platform | تفویض محدود مجوزهای بازیابی |
 
-مجوزهای غیرقابل‌واگذاری یا حساس:
-- `report.company_aggregate`: فقط از مسیر تخصیص صریح شرکت به حسابدار منتخب؛ در نقش سفارشی قابل ساخت/انتقال نیست مگر از مسیر تأیید مستقل.
-- `role.create`, `role.edit`, `role.deactivate`, `role.assign`: فقط برای مدیر مجاز سیستم/شرکت طبق ceiling؛ مدیر شعبه هرگز ندارد.
-- `membership.revoke`: واگذاری آن فقط برای scope عضویت مجاز و در چارچوب سیاست شرکت؛ مدیر شعبه می‌تواند عضویت شعبه خودش را لغو کند، نه CompanyMembership را.
-- `fiscal_period.reopen`, `journal.finalize`, `journal.void`, `invoice.*.void`, `settings.manage`, `user.manage`: مجوزهای حساس؛ به نقش سفارشی به‌صورت پیش‌فرض داده نمی‌شوند.
-- هیچ مجوز wildcard، superuser bypass یا ارث‌بری ضمنی از نام نقش وجود ندارد.
+قواعد غیرقابل‌واگذاری:
+- `report.company_aggregate` قابل انتخاب در نقش سفارشی نیست؛ فقط نقش سیستمی `company_admin` آن را در baseline دارد و حسابداران منتخب از CompanyPermissionGrant مستقیم دریافت می‌کنند.
+- `role.create/edit/deactivate/assign`، مجوزهای Platform، عملیات نهایی/ابطال، بازگشایی دوره، `settings.manage` و `user.manage` در نقش سفارشی قابل واگذاری نیستند.
+- مدیر شعبه فقط مجوزهای عضویت branch-scope را دارد و هرگز مجوز انتساب نقش یا مدیریت عضویت شرکت را ندارد.
+- هیچ wildcard، superuser bypass یا ارث‌بری ضمنی از نام نقش وجود ندارد.
 
 ## 17. ماتریس grants نقش‌های پایه
 
@@ -638,9 +650,10 @@ Permissionها باید granular، ثابت و seedشده از کد باشند. 
 
 - علامت «✓» یعنی Permission به‌صورت پایه در همان scope به نقش داده می‌شود؛ «—» یعنی داده نمی‌شود.
 - تمام grants شعبه‌ای فقط با User فعال + CompanyMembership فعال + BranchMembership فعال + RoleAssignment معتبر در همان شعبه مؤثرند.
+- grants شرکتی فقط با User فعال + CompanyMembership فعال + RoleAssignment شرکتی مؤثرند.
 - CompanyMembership یا عنوان شغلی به‌تنهایی Permission ایجاد نمی‌کند.
 - نقش‌های سیستمی immutable هستند؛ تغییر grants آن‌ها فقط با تغییر کد نسخه‌بندی‌شده و Migration/seed کنترل‌شده انجام می‌شود.
-- هر عملیات همچنان تابع قواعد وضعیت سند، دوره مالی، مهلت اصلاح، مالکیت سند و محدودیت‌های مالی است.
+- Permissionهای branch-scope مربوط به اطلاعات پایه می‌توانند روی کاتالوگ مشترک شرکت اثر بگذارند؛ عملیات آن‌ها باید audit شود و از context شعبه معتبر آغاز شود.
 
 ### 17.2 نقش‌های پایه و grants
 
@@ -672,16 +685,21 @@ Permissionها باید granular، ثابت و seedشده از کد باشند. 
 | `report.company_aggregate` | ✓ | — | —* | — | — | — |
 | `attachment.view` | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `attachment.upload` | — | ✓ | ✓ | ✓ | ✓ | — |
-| `master.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `master.create` | — | — | ✓ | — | — | — |
-| `master.edit` | — | — | ✓ | — | — | — |
+| `master.view` | ✓ | — | — | — | — | — |
+| `master.branch.view` | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `master.branch.create` | — | — | ✓ | — | — | — |
+| `master.branch.edit` | — | — | ✓ | — | — | — |
 | `master.deactivate` | — | — | — | — | — | — |
-| `fiscal_period.view` | ✓ | ✓ | ✓ | — | — | ✓ |
+| `fiscal_period.view` | ✓ | — | — | — | — | — |
+| `fiscal_period.branch.view` | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `fiscal_period.close` | — | — | — | — | — | — |
 | `fiscal_period.reopen` | — | — | — | — | — | — |
-| `membership.view` | ✓ | ✓ | — | — | — | — |
-| `membership.invite` | ✓ | ✓ | — | — | — | — |
-| `membership.revoke` | ✓ | ✓ | — | — | — | — |
+| `membership.company.view` | ✓ | — | — | — | — | — |
+| `membership.company.invite` | ✓ | — | — | — | — | — |
+| `membership.company.revoke` | ✓ | — | — | — | — | — |
+| `membership.branch.view` | — | ✓ | — | — | — | — |
+| `membership.branch.invite` | — | ✓ | — | — | — | — |
+| `membership.branch.revoke` | — | ✓ | — | — | — | — |
 | `role.view` | ✓ | — | — | — | — | — |
 | `role.create` | ✓ | — | — | — | — | — |
 | `role.edit` | ✓ | — | — | — | — | — |
@@ -691,55 +709,51 @@ Permissionها باید granular، ثابت و seedشده از کد باشند. 
 | `settings.manage` | ✓ | — | — | — | — | — |
 | `user.manage` | ✓ | — | — | — | — | — |
 
-* نقش accountant به‌صورت پیش‌فرض گزارش تجمیعی شرکت ندارد. مدیر ارشد سامانه کاربران منتخب را تعیین می‌کند و با grant مستقل و ممیزی‌شده `report.company_aggregate` به آن‌ها دسترسی می‌دهد/لغو می‌کند. این مجوز به‌تنهایی هیچ دسترسی به detail اسناد شعب دیگر نمی‌دهد.
+* حسابدار به‌صورت پیش‌فرض گزارش تجمیعی شرکت ندارد. مدیر ارشد سامانه کاربران منتخب را تعیین و با CompanyPermissionGrant مستقل و ممیزی‌شده این مجوز را صادر/لغو می‌کند. این grant هیچ دسترسی به جزئیات اسناد شعب دیگر ایجاد نمی‌کند.
 
 ** company_admin فقط می‌تواند نقش‌های پایه/سفارشی مجاز را در scope مجاز و در حد ceiling خود انتساب دهد. تعریف/تغییر مدیر شرکت در اختیار مدیر ارشد سامانه است؛ company_admin مجوز Platform ندارد.
 
 ### 17.3 قواعد ویژه نقش‌ها
 
 **company_admin**
-- scope شرکت؛ مدیریت عضویت شرکت/شعبه، نقش‌های سفارشی، تنظیمات کسب‌وکاری و مشاهده گزارش تجمیعی.
-- به‌صورت پیش‌فرض هیچ مجوز branch-document ندارد؛ بنابراین صرف داشتن این نقش، امکان مشاهده جزئیات Journal/Invoice/Operation تمام شعب را ایجاد نمی‌کند.
-- برای انجام عملیات روزمره در یک شعبه، باید جداگانه BranchMembership و RoleAssignment شعبه‌ای متناسب داشته باشد.
-- نمی‌تواند خودش را به company_admin دیگر تبدیل کند یا مجوزهای bootstrap/سیستمی را واگذار کند.
+- scope شرکت؛ مدیریت عضویت شرکت/شعبه، نقش‌های سفارشی، تنظیمات کسب‌وکاری و گزارش تجمیعی.
+- هیچ مجوز branch-document ندارد؛ برای عملیات شعبه‌ای باید جداگانه BranchMembership و RoleAssignment شعبه‌ای داشته باشد.
+- نمی‌تواند خودش را به company_admin دیگر تبدیل کند یا مجوزهای Platform را واگذار کند.
 
 **branch_manager**
 - فقط در شعبه‌ای که عضویت فعال و نقش دارد.
-- دعوت و لغو عضویت همان شعبه را انجام می‌دهد؛ دعوت نقش نمی‌دهد و لغو عضویت شعبه‌ای نباید CompanyMembership را حذف کند.
-- مشاهده داشبورد، فاکتورهای شعبه، عملیات/تسویه و گزارش همان شعبه؛ بدون ثبت سند حسابداری، تأیید سند، قطعی‌سازی، ابطال یا اصلاح فاکتور فروش.
-- حق ساخت/ویرایش نقش، انتساب نقش، مدیریت کاربران سراسری، گزارش تجمیعی یا تنظیمات شرکت ندارد.
+- دعوت و لغو عضویت همان شعبه را انجام می‌دهد؛ دعوت نقش نمی‌دهد و لغو عضویت شعبه‌ای CompanyMembership را حذف نمی‌کند.
+- مشاهده داشبورد، فاکتورهای شعبه، عملیات/تسویه و گزارش همان شعبه؛ بدون ثبت Journal، تأیید، قطعی‌سازی، ابطال یا اصلاح فاکتور فروش.
+- حق ساخت/ویرایش نقش، انتساب نقش، مدیریت عضویت شرکت، گزارش تجمیعی یا تنظیمات شرکت ندارد.
 
 **accountant**
 - نقش شعبه‌ای برای ثبت و ویرایش اسناد حسابداری و فاکتورهای خرید/فروش و عملیات مالی/تسویه همان شعبه.
 - نمی‌تواند سندی را که خودش ثبت کرده تأیید کند؛ در baseline هیچ `journal.approve` ندارد.
-- اصلاح فاکتور فروش، ابطال اسناد، قطعی‌سازی و بازگشایی دوره مجوز جداگانه می‌خواهند و در baseline داده نمی‌شوند.
-- گزارش تجمیعی شرکت فقط با grant مستقل حسابدار منتخب.
+- اصلاح فاکتور فروش، ابطال اسناد، قطعی‌سازی و بازگشایی دوره مجوز جداگانه می‌خواهند.
+- دسترسی گزارش تجمیعی فقط با grant مستقل حسابدار منتخب است.
 
 **sales_operator**
 - نقش شعبه‌ای محدود به فاکتور فروش و پیوست‌های مرتبط؛ ایجاد و مشاهده فاکتور فروش.
 - مجوز اصلاح فاکتور فروش، ابطال، فاکتور خرید، ثبت دریافت/پرداخت، تسویه، Journal و گزارش مالی ندارد.
-- حتی مدیر شعبه بودن، مجوز `invoice.sales.edit` را جایگزین نمی‌کند.
 
 **treasury_operator**
 - نقش شعبه‌ای برای مشاهده/ثبت عملیات دریافت و پرداخت و تخصیص تسویه در همان شعبه.
-- دسترسی به فاکتورهای جزئی برای این نقش پیش‌فرض نیست؛ فقط شناسه/مانده لازم باید از Service مجاز و بدون افشای داده اضافی ارائه شود.
-- ثبت/ویرایش Journal، اصلاح فاکتور، ابطال، تأیید و قطعی‌سازی ندارد.
-- cross-branch allocation همچنان ممنوع است.
+- دسترسی به فاکتورهای جزئی پیش‌فرض نیست؛ فقط شناسه/مانده لازم از Service مجاز ارائه می‌شود.
+- ثبت/ویرایش Journal، اصلاح فاکتور، ابطال، تأیید و قطعی‌سازی ندارد؛ cross-branch allocation ممنوع است.
 
 **approver**
 - نقش شعبه‌ای مستقل و فقط برای مشاهده Journal و تأیید آن.
-- نمی‌تواند Journalی را که خودش ایجاد کرده تأیید کند؛ شرط creator != approver در Service و DB-level safeguards/test enforce می‌شود.
+- نمی‌تواند Journalی را که خودش ایجاد کرده تأیید کند؛ شرط creator != approver در Service و تست enforce می‌شود.
 - مجوز ثبت، ویرایش، قطعی‌سازی، ابطال، فاکتور، عملیات مالی، تسویه، عضویت یا مدیریت نقش ندارد.
-- قطعی‌سازی بعد از تأیید یک عمل جداست؛ در baseline به approver داده نمی‌شود و نیازمند مجوز/سیاست مستقل آینده است.
 
 ### 17.4 سقف واگذاری و انتساب
 
 1. ساخت نقش سفارشی فقط با `role.create` و تغییر آن فقط با `role.edit`؛ هر Permission انتخابی باید فعال، assignable و هم‌scope باشد.
-2. مجموعه Permissionهای نقش سفارشی باید زیرمجموعه `delegable_permissions(actor, target_scope)` باشد؛ وجود Permission روی actor به‌تنهایی کافی نیست، actor باید مجاز به واگذاری آن باشد.
-3. در نسخه اول، هیچ نقش پایه‌ای اجازه واگذاری `role.create/edit/deactivate/assign`، `report.company_aggregate`، `journal.approve/finalize/void`، `fiscal_period.close/reopen`، `settings.manage`، `user.manage` یا مجوزهای امنیتی را به نقش سفارشی ندارد.
-4. `company_admin` می‌تواند نقش‌های پایه از پیش تعریف‌شده را در scope مجاز انتساب دهد، اما فقط پس از کنترل فهرست مجاز گیرنده، وضعیت عضویت، عدم ارتقای خود و منع انتساب نقش company_admin.
+2. مجموعه Permissionهای نقش سفارشی باید زیرمجموعه Permissionهای قابل واگذاری actor باشد؛ وجود Permission روی actor به‌تنهایی کافی نیست.
+3. هیچ نقش پایه‌ای اجازه واگذاری `role.create/edit/deactivate/assign`، `report.company_aggregate`، `journal.approve/finalize/void`، `fiscal_period.close/reopen`، `settings.manage`، `user.manage` یا مجوزهای امنیتی را به نقش سفارشی ندارد.
+4. `company_admin` می‌تواند نقش‌های پایه مجاز را در scope مجاز انتساب دهد، اما فقط پس از کنترل فهرست مجاز گیرنده، وضعیت عضویت، منع self-assignment و منع انتساب نقش company_admin.
 5. `branch_manager` فقط می‌تواند دعوت/لغو عضویت شعبه خود را انجام دهد؛ هیچ RoleAssignment ایجاد یا تغییر نمی‌دهد.
-6. نقش سفارشی نمی‌تواند نقش سیستمی یا Permission غیرقابل‌واگذاری را در بر گیرد؛ نام‌گذاری یا کپی grants نقش پایه نیز راه دور زدن محدودیت نیست.
+6. نقش سفارشی نمی‌تواند نقش سیستمی یا Permission غیرقابل‌واگذاری را در بر گیرد؛ کپی grants نقش پایه راه دور زدن محدودیت نیست.
 7. هر تغییر نقش/مجوز/انتساب باید audit before/after، actor، target، scope، timestamp و correlation id داشته باشد.
 8. revoke/suspend نقش یا عضویت باید در درخواست بعدی فوراً مؤثر شود؛ cache مجوز در نسخه اول توصیه نمی‌شود.
 
