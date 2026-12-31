@@ -15,7 +15,7 @@ class CenterTests(TestCase):
         j=register_journal(year=self.year,period=FiscalPeriod.objects.get(),branch=self.branch,
             date=self.year.starts_on,actor="test",lines=[dict(account=a,debit=100,credit=0),
             dict(account=b,debit=0,credit=100)])
-        transition_journal(j.pk,"approved","test")
+        transition_journal(j.pk,"approved","approver")
     def test_trial_and_journal(self):
         _,rows=run_report(mode="trial",year=self.year)
         self.assertEqual(len(rows),2)
