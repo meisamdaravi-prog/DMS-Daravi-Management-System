@@ -1,7 +1,7 @@
 from .localization import tr_lazy
 from pathlib import Path
 from uuid import uuid4
-from django.core.files.storage import default_storage
+from .private_storage import private_file_storage
 from django.db import transaction
 from .models import Attachment, DocumentEvent, Journal, FinancialDocument, FiscalYear
 
