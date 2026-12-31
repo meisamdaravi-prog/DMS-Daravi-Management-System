@@ -351,6 +351,14 @@ class IdentityHttpBoundaryTests(TestCase):
         )
         self.assertEqual(response.status_code,404)
 
+    def test_inactive_account_loses_http_access_immediately(self):
+        self.client.force_login(self.accountant)
+        self._select_branch(self.branch_a.pk)
+        type(self.accountant).objects.filter(pk=self.accountant.pk).update(is_active=False)
+        response = self.client.get("/journals/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/identity/logout/", response.url)
+
     def test_branch_manager_can_revoke_membership_only_in_active_branch(self):
         self.client.force_login(self.branch_manager_user)
         self._select_branch(self.branch_a.pk)
@@ -367,6 +375,12 @@ class IdentityHttpBoundaryTests(TestCase):
         self.assertFalse(RoleAssignment.objects.filter(
             branch_membership=self.accountant_branch_membership,revoked_at__isnull=True
         ).exists())
+
+        self.client.force_login(self.accountant)
+        self._select_branch(self.branch_a.pk)
+        denied = self.client.get("/journals/")
+        self.assertEqual(denied.status_code, 302)
+        self.assertIn("/identity/branches/", denied.url)
 
     def test_user_without_membership_permissions_cannot_open_branch_management(self):
         self.client.force_login(self.sales_user)
