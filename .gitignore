@@ -1,10 +1,52 @@
-# Additional DMS local/runtime exclusions (append to the existing root .gitignore)
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Secrets and local environment
+.env
 .env.*
 !.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.streamlit/secrets.toml
+
+# Local databases and database sidecars
 *.sqlite3
 *.sqlite3-journal
 *.db
 *.db-journal
+!**/fixtures/**/*.json
+
+# Runtime/generated files
+*.log
+media/
 staticfiles/
 collected_static/
-media/
+tmp/
+.cache/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
