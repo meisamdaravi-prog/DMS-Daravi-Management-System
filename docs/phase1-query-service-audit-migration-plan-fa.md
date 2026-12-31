@@ -1,0 +1,258 @@
+# ممیزی Query، View، Service و روابط — برنامه Migration/Backfill فاز اول
+
+وضعیت: **گزارش ممیزی ایستا و برنامه پیشنهادی؛ بدون تغییر کد اجرایی یا داده**
+تاریخ: 2026-12-31
+مبنای کد: شاخه `main`، commit پایه PR3: `1e6344dcb9980a23e1b76eb8f0a2e99cdca2fc4ee0940643a4229365b6c2af0e`
+دامنه: DMS Phase 1 — یک شرکت، چند شعبه، حسابداری و عملیات مالی ریالی
+
+## 1. تصمیم‌های محصول و مرز فاز اول
+
+این ممیزی بر اساس تصمیم‌های قطعی زیر انجام می‌شود:
+
+1. فقط یک شرکت در سامانه و چند شعبه عملیاتی زیرمجموعه آن وجود دارد.
+2. کدینگ حساب و مجموعه تفصیلی‌ها بین همه شعب مشترک است.
+3. Party، Unit و Item (کالا و خدمات) اطلاعات پایه مشترک شرکت هستند.
+4. تمام ردیف‌های فاکتور خرید و فروش الزاماً به Item معتبر متصل‌اند؛ شرح آزاد برای ردیف فاکتور مجاز نیست.
+5. کالا و خدمت هر دو جزء کاتالوگ پایه‌اند؛ نوع/طبقه‌بندی کالا یا خدمت باید در طراحی مدل و اعتبارسنجی صریح شود.
+6. فاکتورها صرفاً اسناد مالی ریالی‌اند. Quantity فقط مبنای محاسبه مبلغ ردیف است و به معنی موجودی نیست.
+7. **انبار، Warehouse در رابط و عملیات فاز اول، موجودی، گردش انبار، رسید، حواله، انتقال کالا و هرگونه اثر انباری فاکتور خارج از محدوده فاز اول‌اند.** ماژول انبار در فاز بعدی جداگانه و ماژولار طراحی می‌شود.
+8. هیچ سند، Query یا سرویس فاز اول نباید به ثبت/کنترل موجودی یا عملیات انبار وابستگی داشته باشد.
+9. اشتراک اطلاعات پایه به معنی مجاز بودن دسترسی همه کاربران نیست؛ مجوز مشاهده/ایجاد/ویرایش همچنان لازم است.
+10. تغییرات فقط در شاخه مستقل و PR؛ هیچ تغییری مستقیم روی main، Production یا VPS انجام نمی‌شود.
+
+## 2. روش و محدودیت ممیزی
+
+فایل‌های زیر از main خوانده و به‌صورت ایستا بررسی شدند:
+
+- `accounting/models.py`
+- `accounting/views.py`
+- `accounting/form_views.py`
+- `accounting/invoice_views.py`
+- `accounting/forms.py`
+- `accounting/master_views.py`
+- `accounting/report_views.py`
+- `accounting/print_views.py`
+- `accounting/operations.py`
+- `accounting/services.py`
+- `accounting/revisions.py`
+- `accounting/settlements.py`
+- `accounting/attachments.py`
+- `accounting/posting_defaults.py`
+- `accounting/reports.py`
+- `accounting/urls.py`
+- `dms_preview/urls.py`
+
+این گزارش ممیزی ایستا روی فایل‌های فوق است، نه ادعای اجرای تمام تست‌ها یا بررسی تمام فایل‌های مخزن. دیتابیس عملیاتی یا VPS بررسی نشده و تعداد/کیفیت واقعی داده‌ها هنوز نامعلوم است. فایل‌های گزارش/چاپ/بستن دوره/تطبیق/مرکز گزارش و سایر Viewهای باقی‌مانده باید در دور تکمیلی audit خط‌به‌خط پوشش داده شوند؛ مواردی که در این سند ذکر نشده‌اند «تأییدشده» تلقی نمی‌شوند.
+
+## 3. طبقه‌بندی مالکیت داده
+
+| موجودیت | دامنه مصوب | نکته ممیزی |
+|---|---|---|
+| Company | شرکت یگانه | ایجاد هم‌زمان شرکت دوم باید در سطح DB/service مهار شود |
+| Branch | متعلق به Company | هر سند عملیاتی باید شعبه معتبر داشته باشد |
+| Account | مشترک | کدینگ یگانه؛ بدون تفکیک شعبه |
+| Detail | مشترک | تفصیلی مشترک؛ رابطه حساب/تفصیلی باید معتبر بماند |
+| Party | مشترک | مانده و گردش مالی Party همچنان تابع scope اسناد است |
+| Unit | مشترک | مرجع واحدهای سنجش |
+| Item | مشترک | کاتالوگ اجباری کالا/خدمت؛ نوع آن باید روشن باشد |
+| FiscalYear / FiscalPeriod | سطح شرکت یگانه | سازگاری سال/دوره/تاریخ باید enforce شود |
+| PostingDefaults | سطح شرکت | یک تنظیمات معتبر برای شرکت یگانه |
+| FinancialDocument | شعبه‌ای | سند مالی ریالی و فاقد اثر انبار |
+| Journal | شعبه‌ای | سند حسابداری متعلق به شعبه |
+| JournalLine | از Journal | Account/Detail از کاتالوگ مشترک |
+| InvoiceLine | از FinancialDocument | Item اجباری و معتبر؛ بدون موجودی |
+| Allocation | وابسته به دو سند | سیاست فعلی هم‌شعبه‌ای است؛ نیازمند تصمیم محصول برای تغییر |
+| DocumentEvent / Attachment | متعلق به سند واقعی | object_type/object_id آزاد مرز امنیتی کافی نیست |
+| Warehouse | فازهای بعدی | از گردش و رابط فاز اول خارج؛ فعلاً حذف فیزیکی نشود |
+
+## 4. یافته‌های روابط و قیود
+
+### 4.1 شرکت و شعبه
+- `Branch.company` FK اجباری دارد و قید یکتایی کد شعبه در محدوده شرکت وجود دارد.
+- فرم شرکت فقط هنگام ایجاد، وجود Company قبلی را بررسی می‌کند؛ این کنترل به‌تنهایی invariant دیتابیس نیست و race condition یا مسیرهای خارج از فرم را نمی‌بندد.
+- برنامه اصلاح: قید تک‌شرکتی قابل اتکا (با طراحی سازگار SQLite/PostgreSQL) و سرویس تراکنشی؛ پیش از آن تعداد Company واقعی باید audit شود.
+
+### 4.2 حساب، تفصیلی و اطلاعات پایه
+- Account، Detail، Party، Unit و Item در مدل فعلی FK شرکت/شعبه ندارند؛ این با تصمیم «کاتالوگ مشترک» سازگار است و نباید صرفاً برای افزودن فیلد تکراری company_id تغییر کند.
+- Account.code، Detail.code، Party.code، Unit.name و Item.code در مدل فعلی یکتا هستند.
+- Item در مدل فعلی FK اجباری Unit دارد، اما فیلد صریح نوع کالا/خدمت در مدل مشاهده‌شده وجود ندارد؛ این کمبود باید پیش از توسعه کاتالوگ تعیین تکلیف شود.
+- Item.active وجود دارد و InvoiceItem فرم، Item فعال را انتخاب می‌کند.
+- InvoiceLine.item در مدل FK اجباری و PROTECT است؛ این با الزام کاتالوگ سازگار است. ردیف فاقد Item نباید وارد شود.
+- حذف فیزیکی Item/Unit/Account/Detail/Party دارای سوابق به‌واسطه PROTECT یا روابط محافظت‌شده باید ممنوع بماند؛ غیرفعال‌سازی الگوی مناسب است.
+
+### 4.3 اسناد و دوره مالی
+- FinancialDocument به Branch و FiscalYear متصل است.
+- Journal به Branch، FiscalYear و FiscalPeriod متصل است و می‌تواند به FinancialDocument منشأ ارجاع دهد.
+- check_period در services.py تعلق Period به Year و بازه تاریخ را بررسی می‌کند.
+- این کنترل‌ها در لایه سرویس‌اند؛ مسیرهای مستقیم ORM یا سرویس‌های دیگر ممکن است آن را دور بزنند. قیدهای چندستونی/اعتبارسنجی مرکزی باید متناسب با DB طراحی شوند.
+- تطابق Branch و Year سند Journal با FinancialDocument.source باید در سرویس و تست enforce شود؛ در مدل فعلی FK ساده این تطابق را تضمین نمی‌کند.
+- JournalLine به Journal، Account و Detail وصل است؛ validate_lines رابطه فعال بودن حساب و ارتباط Detail با Account را بررسی می‌کند.
+
+### 4.4 Allocation
+- Allocation دو FK به FinancialDocument دارد.
+- settlements.allocate نوع پرداخت/فاکتور، طرف حساب، شعبه و سال را کنترل می‌کند و فعلاً cross-branch را رد می‌کند.
+- این رفتار را تغییر ندهید تا سیاست تسویه بین‌شعبه‌ای جداگانه تصویب شود. برای فاز اول، همین محدودیت باید به‌عنوان رفتار موجود مستند و تست شود، نه اینکه بدون تصمیم تغییر کند.
+
+### 4.5 رویداد و پیوست
+- DocumentEvent و Attachment با object_type/object_id آزاد به سند اشاره می‌کنند؛ FK واقعی به هدف ندارند.
+- history_context، attachment_download و مسیرهای جزئیات باید دامنه سند مالک را کنترل کنند.
+- add_attachment نوع و وجود هدف را بررسی می‌کند، اما احراز هویت/مجوز و scope شعبه در آن دیده نمی‌شود.
+- Attachment.year باید با سال مالی سند مالک سازگار باشد؛ سرویس فعلی آن را از سند می‌گیرد که نکته مثبت است.
+- migration آینده باید رکوردهای orphan/نوع نامعتبر را گزارش کند؛ هدف مبهم را خودکار حدس نزند.
+
+## 5. ماتریس Query و View
+
+| مسیر/فایل | شواهد فعلی | ریسک/اقدام |
+|---|---|---|
+| `dms_preview/urls.py` | تمام accounting.urls بدون لایه auth در URLconf ریشه include شده | بحرانی: همه endpointها deny-by-default و احراز هویت لازم دارند |
+| `views.dashboard` | Query عمومی Journal و FinancialDocument؛ سال پیش‌فرض آخرین سال | بحرانی: dashboard باید از context شعب مجاز و مجوز گزارش شرکت استفاده کند |
+| `views.journal_list` | Journal.objects عمومی | بحرانی: scope شعبه اجباری |
+| `views.journal_detail` | get_object_or_404 بر اساس pk | بحرانی: IDOR؛ ابتدا QuerySet scoped |
+| `views.trial_balance` | official_lines و سال بدون Branch scope | بحرانی: فقط مجوز تجمیعی یا شعب مجاز |
+| `views.operations` | FinancialDocument.objects عمومی | بحرانی: scope شعبه اجباری |
+| `views.operation_detail` | دریافت سند بر اساس pk | بحرانی: IDOR و history/attachments |
+| `form_views.operation_create` | فرم شعبه عمومی و actor ثابت local-preview | بحرانی: Branch از context مجاز؛ actor از هویت معتبر |
+| `form_views.journal_create` | فرم شعبه عمومی و actor ثابت | بحرانی: context و مجوز |
+| `form_views.journal_transition` | دریافت Journal با pk و actor ثابت | بحرانی: scoped lookup و مجوز تغییر وضعیت |
+| `invoice_views.InvoiceHeader` | Branch/Year/Period/Party و حساب‌ها از QuerySet عمومی | بالا/بحرانی: فیلدهای مشترک مجوزدار؛ Branch محدود به عضویت |
+| `invoice_views.InvoiceItem` | Item فعال اجباری | سازگار با تصمیم محصول؛ Item باید فعال و از کاتالوگ مشترک باشد |
+| `invoice_views.invoice_compose` | سند ویرایش با pk عمومی؛ actor ثابت | بحرانی: scoped lookup؛ هر ردیف Item معتبر؛ بدون Warehouse/stock |
+| `forms.OperationForm` | Branch عمومی؛ Item اختیاری در فرم عمومی | ناسازگار برای فاکتورهای sale/purchase در این مسیر؛ Item باید در فرم فاکتور اجباری باشد؛ فرم عمومی فقط در صورت استفاده واقعی اصلاح شود |
+| `master_views.catalog_list` | model.objects عمومی برای کاتالوگ‌ها | بالا: کاتالوگ مشترک ولی مجوز مشاهده لازم |
+| `master_views.catalog_edit` | get_object_or_404 عمومی؛ actor ثابت | بالا: مجوز تغییر، actor معتبر، غیرفعال‌سازی به‌جای حذف |
+| `report_views.financial_report` | Branch اختیاری؛ branch خالی یعنی گزارش تجمیعی | بحرانی: branch خالی فقط با مجوز صریح گزارش شرکت |
+| `report_views.history_context` | event/attachment با object_type/object_id | بحرانی: از سند scoped شده مشتق شود |
+| `report_views.attachment_add` | upload و actor ثابت؛ بدون بررسی auth در View | بحرانی: scoped target + permission + محدودیت فایل |
+| `report_views.attachment_download` | Attachment با pk عمومی | بحرانی: دسترسی به سند مالک قبل از بازکردن فایل |
+| `print_views.*` | Journal/FinancialDocument با pk مستقیم | بحرانی: چاپ نیز endpoint داده است و باید scope داشته باشد |
+| `reports.ledger/trial` | branch=None به معنی تمام شعب | بحرانی: API گزارش باید دامنه را از caller مجاز دریافت کند، نه از اختیاری بودن فیلتر |
+| `settlements.allocate` | بررسی نوع، Party، Branch و Year | مثبت: cross-branch رد می‌شود؛ auth و scope actor همچنان باید بیرون/داخل سرویس enforce شود |
+| `attachments.add_attachment` | نوع هدف، سال بسته و supersedes بررسی می‌شود | بالا: target scoped و actor معتبر لازم است |
+
+**قاعده معماری:** branch filter اختیاری، مرز امنیتی نیست. برای عملیات شعبه‌ای، دامنه مجاز باید از context سمت سرور تعیین شود. گزارش تجمیعی شرکت فقط از مسیر جداگانه و مجوز صریح انجام شود. مخفی‌کردن گزینه شعبه یا منو جای Query scoping را نمی‌گیرد.
+
+## 6. ممیزی سرویس‌ها و جریان ثبت مالی
+
+### 6.1 ثبت فاکتور
+- `invoice_rows` محاسبه مبلغ، تخفیف، مالیات و جمع ریالی را انجام می‌دهد.
+- `InvoiceLine.item` اجباری است و InvoiceItem فرم Item فعال را الزام می‌کند.
+- `register_operation` FinancialDocument، InvoiceLine و Journal را در تراکنش ثبت می‌کند.
+- هیچ ثبت موجودی/گردش انبار در این مسیر مشاهده نشد؛ این ویژگی باید حفظ شود.
+- فاکتور باید صرفاً بر پایه کاتالوگ Item و Unit معتبر محاسبه شود. شرح header سند می‌تواند توضیح کلی باشد، اما جای Item در ردیف را نمی‌گیرد.
+- در مدل فعلی Item فقط Unit دارد؛ نوع کالا/خدمت و سیاست سازگاری واحد باید در طراحی تکمیلی مشخص شود.
+
+### 6.2 ثبت Journal
+- `register_journal` سال و دوره را lock و check_period را اجرا می‌کند، ردیف‌ها را validate و شماره‌گذاری را در تراکنش انجام می‌دهد.
+- Branch فعال بودن و تعلق آن به شرکت یگانه باید به شکل یکسان در سرویس اعمال شود.
+- سازگاری Branch/Year/Period/Source باید یک invariant واحد باشد.
+
+### 6.3 actor و رویداد
+- Viewهای فعلی actor را با رشته ثابت `local-preview` می‌فرستند.
+- actor_reference رشته آزاد است و FK به User نیست.
+- تا ایجاد هویت معتبر، این مقدار صرفاً داده تاریخی/محیط preview محسوب شود؛ در migration نباید به یک شخص واقعی نسبت داده شود.
+- در طراحی آینده actor از request.user/context احراز هویت‌شده استخراج و به سرویس تزریق شود؛ ورودی actor از فرم/درخواست کاربر پذیرفته نشود.
+- حفظ actor تاریخی و افزودن شناسه actor جدید باید بدون بازنویسی تاریخچه انجام شود.
+
+### 6.4 PostingDefaults
+- `defaults_for(company=None)` در نبود company، اولین PostingDefaults را می‌خواند.
+- چون محصول تک‌شرکتی است، رفتار باید به «تنظیم یگانه شرکت» متکی شود؛ اگر داده بیش از یک شرکت/تنظیم وجود داشت، خطای invariant بدهد، نه انتخاب تصادفی first().
+
+## 7. سیاست فاز اول برای Item و فاکتور
+
+1. Item کاتالوگ مشترک شرکت است.
+2. Item باید نوع صریح «کالا» یا «خدمت» داشته باشد؛ این فیلد در مدل فعلی مشاهده نشده و باید در طراحی اصلاح مدل بیاید.
+3. InvoiceLine.item اجباری باقی می‌ماند؛ ردیف آزاد/بدون Item ممنوع است.
+4. Item غیرفعال برای فاکتور جدید قابل انتخاب نیست؛ سوابق قبلی باید قابل نمایش بمانند.
+5. Unit از Item معتبر و مشترک می‌آید؛ واحد دلخواه آزاد برای هر ردیف مجاز نیست مگر تصمیم محصول جداگانه.
+6. Quantity و Unit Price و Discount و Tax صرفاً مقادیر مالی/محاسباتی فاکتور هستند.
+7. هیچ اعتبارسنجی موجودی، انتخاب Warehouse، stock movement یا posting انباری در فاز اول وجود ندارد.
+8. اگر داده قدیمی Item ندارد یا به Item نامعتبر اشاره می‌کند، backfill فقط با mapping مستند و تأییدشده انجام می‌شود؛ شرح آزاد خودکار به Item تبدیل نمی‌شود.
+
+## 8. برنامه Migration و Backfill پیشنهادی
+
+### مرحله 0 — تثبیت مبنا و backup
+- تثبیت commit و نسخه schema واقعی.
+- تهیه backup سازگار و آزمون restore روی Sandbox.
+- استخراج تعداد رکوردها و checksum/گزارش اولیه؛ بدون تغییر داده.
+- محیط Production/VPS در این مرحله لمس نمی‌شود.
+
+### مرحله 1 — Data profiling فقط خواندنی
+گزارش تعداد و کیفیت:
+- Company، Branch و Branchهای بدون Company.
+- FiscalYear/FiscalPeriod و هم‌پوشانی یا دوره خارج از سال.
+- Account/Detail و رابطه Detail.accounts.
+- Party و Detail یتیم/تکراری.
+- Unit و Item؛ کدهای تکراری، Unit نامعتبر، Item بدون نوع، Item غیرفعال مورد استفاده.
+- FinancialDocument و Journal؛ Branch/Year/Date و وضعیت.
+- Journal.source و سازگاری Branch/Year/Date سند منشأ.
+- JournalLine و InvoiceLine؛ ردیف‌های orphan، Item/Unit و مبالغ.
+- Allocation؛ نوع سند، Party، Branch، Year، جمع تخصیص‌ها.
+- Attachment/DocumentEvent؛ object_type ناشناخته، object_id بدون هدف، Attachment.year ناسازگار.
+- NumberCounter در برابر شماره‌های واقعی هر نوع سند.
+- Warehouse فقط برای inventory metadata/reporting؛ **هیچ عملیات انبار یا موجودی به فاز اول اضافه نمی‌شود و هیچ Warehouse backfill اجرایی در فاز اول انجام نمی‌شود.**
+
+### مرحله 2 — تصمیم و mapping
+- هر Company اضافی یا داده متعارض نیازمند تصمیم صریح؛ ادغام خودکار ممنوع.
+- Branch فاقد مالکیت معتبر به‌صورت خودکار به شرکت/شعبه‌ای منتسب نشود.
+- Item فاقد نوع، Item تکراری، Unit نامعتبر یا InvoiceLine بدون Item وارد quarantine/report شود.
+- mapping Item فقط بر اساس کد/شناسه و شواهد قطعی؛ نام مشابه به‌تنهایی کافی نیست.
+- رویداد/پیوست orphan حذف نشود؛ گزارش و تصمیم جداگانه.
+- local-preview حفظ شود و به هویت واقعی تبدیل نشود.
+
+### مرحله 3 — schema migration
+پس از تأیید profiling و mapping:
+- قید تک‌شرکتی و قواعد یکتایی مورد نیاز با پشتیبانی DB هدف.
+- افزودن نوع صریح Item (کالا/خدمت) با migration دو مرحله‌ای: nullable/backfill/validation سپس NOT NULL/constraint.
+- حفظ InvoiceLine.item به‌عنوان FK اجباری؛ اگر داده نامعتبر موجود باشد ابتدا remediation لازم است، نه nullable کردن دائمی.
+- قیدها/اعتبارسنجی سازگاری FiscalPeriod/FiscalYear و Journal/FinancialDocument.
+- طراحی ارجاع دامنه‌ای Attachment/DocumentEvent؛ اگر FK polymorphic مستقیم ممکن نیست، registry/owner reference محدود و enforce شده طراحی شود.
+- تغییرات غیرمرتبط با فاز اول مانند StockTransfer/StockMovement/Warehouse workflow ممنوع.
+
+### مرحله 4 — Backfill کنترل‌شده
+- اجرای data migration فقط روی clone Sandbox.
+- حفظ PKها، شماره اسناد، تاریخ‌ها، مبالغ، وضعیت‌ها و تاریخچه رویدادها.
+- اجرای mapping فقط برای مواردی که تأیید شده‌اند.
+- موارد مبهم در گزارش exception باقی بمانند و migration در صورت وجود blocker fail closed کند.
+- اجرای مجدد باید idempotent باشد یا به‌صورت صریح non-repeatable و محافظت‌شده تعریف شود.
+- پیش/پس از اجرا row counts، totals و checksumهای منطقی مقایسه شوند.
+
+### مرحله 5 — آزمون و پذیرش
+- تست Migration از دیتابیس خالی و نسخه قبلی.
+- تست rollback/restore روی Sandbox.
+- مقایسه مانده و تراز قبل/بعد.
+- تطبیق تعداد FinancialDocument، Journal، JournalLine، InvoiceLine، Allocation، Attachment و Event.
+- آزمون ردیف فاکتور بدون Item (باید رد شود)، Item غیرفعال برای سند جدید (رد)، Item کالا و خدمت (پذیرش)، و نمایش تاریخی Item غیرفعال.
+- آزمون Branch A نتواند اسناد، گزارش‌ها، چاپ، پیوست‌ها و رویدادهای Branch B را با ID دست‌کاری‌شده بخواند یا تغییر دهد.
+- آزمون گزارش تجمیعی فقط با مجوز شرکت.
+- آزمون SQLite و PostgreSQL؛ concurrency و constraints حساس روی PostgreSQL.
+
+## 9. گیت‌های ممنوعیت و خروجی مورد انتظار
+
+تا تکمیل موارد زیر هیچ Migration عملیاتی یا پیاده‌سازی RBAC نهایی انجام نشود:
+1. ممیزی تکمیلی تمام Viewها، Queryها، export/print/report/closing/reconciliation/search و URLها.
+2. data profiling واقعی روی clone Sandbox.
+3. تصمیم‌های باز محصول که بر دامنه اسناد و تسویه اثر می‌گذارند.
+4. طرح دقیق constraints و migration dependency.
+5. آزمون‌های منفی cross-branch و restore.
+
+این سند مجوز تغییر Production/VPS، اجرای Migration عملیاتی، حذف داده، ادغام Company یا تغییر کد اجرایی نیست.
+
+## 10. موارد نیازمند تصمیم محصول
+
+این موارد را از مواردی که قبلاً تصویب شده‌اند جدا نگه دارید:
+- آیا تسویه فاکتور یک شعبه با دریافت/پرداخت شعبه دیگر مجاز است؟ رفتار فعلی سرویس cross-branch را رد می‌کند.
+- آیا Item type دقیقاً فقط دو مقدار کالا/خدمت دارد یا دسته‌های بیشتری لازم است؟
+- آیا موبایل/ایمیل Party یا سایر مشخصات اطلاعات پایه باید یکتا باشند؟ در این سند فرض جدیدی اعمال نشده است.
+- نقش‌های دارای مجوز گزارش تجمیعی شرکت کدام‌اند؟
+- سیاست شماره‌گذاری اسناد بین شعب: شماره یکتا در کل شرکت یا شماره مستقل هر شعبه؟ مدل فعلی FinancialDocument قید یکتایی (kind, number) دارد و NumberCounter فعلی scope پیش‌فرض خالی است؛ این موضوع باید با نیاز محصول تطبیق داده شود.
+
+## 11. چک‌لیست تکمیل audit بعدی
+
+- [ ] تمام Viewهای باقی‌مانده در accounting بررسی خط‌به‌خط شوند.
+- [ ] همه QuerySetها و managerها از نظر scope خواندن/نوشتن بررسی شوند.
+- [ ] مسیرهای search، export، print، report center، close, reconciliation و aging پوشش داده شوند.
+- [ ] همه فرم‌ها، ModelChoiceFieldها و endpointهای POST از نظر branch tampering بررسی شوند.
+- [ ] تمام سرویس‌های create/update/void/correction/settlement از نظر actor و transaction بررسی شوند.
+- [ ] تمام مسیرهای فایل و storage از نظر authorization بررسی شوند.
+- [ ] CI PR مستقل اجرا و نتایج ثبت شود.
+- [ ] هیچ کد اجرایی در این PR تغییر نکند.
