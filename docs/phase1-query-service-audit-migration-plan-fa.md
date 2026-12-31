@@ -398,3 +398,48 @@
 4. مدل و جدول `Warehouse` با مرز فاز اول ناسازگارند و باید در برنامه اصلاح schema تعیین تکلیف شوند؛ هیچ قابلیت انبارداری به فاز اول افزوده نمی‌شود.
 5. فایل دیتابیس صفر بایتی موجود در مخزن، جایگزین clone/backup نیست. هیچ Data Profiling واقعی و هیچ ادعایی درباره محتوای رکوردهای دیتابیس از این ممیزی حاصل نشده است.
 6. هیچ تست، migration، seed command یا عملیات دیتابیسی در این دور اجرا نشده است.
+
+
+## 17. شواهد دقیق‌تر تست وب و ارجاعات Warehouse
+
+این بخش پس از بازخوانی مستقیم فایل‌های تست و URLconf شاخه main افزوده شد.
+
+### 17.1 تست‌های وب فعلی عملاً ناشناس‌اند
+
+- `accounting/test_web.py` یک TestCase دارد که شش مسیر `dashboard`، `journals`، `operations`، `trial_balance`، `operation_create` و `journal_create` را بدون فراخوانی `force_login` یا `login` باز می‌کند و برای همه HTTP 200 می‌خواهد.
+- `accounting/test_integration.py` نیز بدون login، POST به `journal_create` و `operation_create` انجام می‌دهد و انتظار redirect موفق دارد؛ سپس صفحه مقصد را بدون login با 200 می‌خواند.
+- `accounting/test_print.py` نیز بدون login، صفحه چاپ Journal را با PK مستقیم درخواست می‌کند و محتوای سند را assert می‌کند.
+- `accounting/test_center.py` و `test_setup.py` صفحات گزارش مرکز و setup را بدون login درخواست می‌کنند و محتوای داخلی آن‌ها را assert می‌کنند.
+- `dms_preview/base.py` مقدار `LOGIN_URL = "/accounts/login/"` دارد، اما `dms_preview/urls.py` فقط `accounting.urls` را در ریشه include می‌کند و route مربوط به `accounts/login/` در URLconf ریشه دیده نمی‌شود. بنابراین مسیر ورود مورد انتظار تنظیمات با URLهای root فعلی هم‌تراز نیست؛ باید در طراحی هویت، مسیر login و رفتار redirect/401/403 صریحاً تعریف و تست شود.
+- وجود `AuthenticationMiddleware` و `CsrfViewMiddleware` در middleware به معنی الزام login یا permission نیست. تست‌های بالا نشان می‌دهند تست فعلی عمداً یا عملاً صفحات را در حالت ناشناس می‌پذیرد.
+
+**اقدام لازم:** این تست‌ها پس از طراحی authentication باید بازنویسی شوند: ناشناس برای صفحات خصوصی redirect/401 بگیرد؛ کاربر authenticated بدون permission پاسخ 403 بگیرد؛ و کاربر عضو شعبه A نتواند با تغییر PK به سند، Journal، گزارش، چاپ یا Attachment شعبه B دسترسی یابد. تست‌های create/update/delete نیز باید branch tampering و CSRF را پوشش دهند.
+
+### 17.2 تست‌های مالی موجود در برابر تست امنیتی
+
+- تست‌های `test_acceptance.py`، `test_invoices.py`، `test_operations.py`، `test_revisions.py`، `test_reconciliation.py`، `test_aging.py` و `test_closing.py` سناریوهای محاسبات، ثبت، تخصیص، اصلاح/ابطال و بستن دوره را می‌آزمایند.
+- این تست‌ها عمدتاً سرویس‌ها را مستقیماً صدا می‌زنند یا از Django test client ناشناس استفاده می‌کنند؛ هیچ‌کدام به‌تنهایی اثبات نمی‌کنند authorization در مرز HTTP و scope شعبه اعمال می‌شود.
+- `test_postgres_concurrency.py` شماره‌گذاری هم‌زمان را با PostgreSQL می‌آزماید، اما آزمون امنیتی یا cross-branch نیست.
+
+### 17.3 Warehouse: ماهیت و سطح استفاده مشاهده‌شده
+
+- مدل `Warehouse` فقط دارای `branch`، `name` و `active` است؛ در Migration اولیه نیز جدول آن ساخته می‌شود.
+- در ساختار Git، فایل/ماژول مستقلی با نام warehouse، inventory یا stock مشاهده نشد و در URLconf بررسی‌شده نیز endpoint انبارداری وجود ندارد.
+- در فایل‌های مدل، URL، تست و سرویس‌هایی که در این دور بازخوانی شدند، گردش موجودی، رسید، حواله، انتقال، یا اتصال Warehouse به InvoiceLine مشاهده نشد.
+- این شواهد با این برداشت سازگارند که Warehouse فعلی یک موجودیت کم‌استفاده/باقی‌مانده است، نه یک ماژول انبارداری کامل؛ با این حال پیش از حذف آن باید جست‌وجوی مرجع نماد در کل سورس و بررسی تمام migrationها/fixtureها و هر داده موجود انجام شود.
+- حذف جدول از دیتابیس احتمالی، حذف migration تاریخی یا پاک‌سازی داده در این PR مجاز یا پیشنهاد اجرایی نشده است. تصمیم نهایی باید در PR اصلاح schema مستقل و پس از بررسی وابستگی‌ها اتخاذ شود.
+
+### 17.4 فرمان‌های مدیریتی داده‌نویس
+
+- علاوه بر `seed_demo`، فرمان `set_edit_days` نیز سرویس `set_edit_days` را اجرا می‌کند که `EditingPreference` را با `get_or_create` ایجاد/به‌روزرسانی و `DocumentEvent` ثبت می‌کند.
+- در خود Command، guard محیطی یا opt-in صریح برای جلوگیری از اجرای ناخواسته در Production مشاهده نشد.
+- هر دو فرمان باید در ماتریس فرمان‌های مدیریتی قرار گیرند؛ برای فرمان‌های صرفاً local-preview، سیاست fail-closed و تست محیط Production لازم است. فرمانی که واقعاً در Production نیاز عملیاتی دارد باید به‌جای مسدودسازی کور، مجوز/تأیید و audit روشن داشته باشد.
+- هیچ‌یک از این فرمان‌ها در این ممیزی اجرا نشده‌اند.
+
+### 17.5 موارد اجرایی جدید
+
+1. تعریف route واقعی login/logout و تطبیق آن با `LOGIN_URL`.
+2. بازنویسی تست‌های ناشناس فعلی به تست‌های صریح authentication/authorization.
+3. افزودن ماتریس تست HTTP برای detail/edit/void/settlement/print/report/attachment/closing/catalog/setup.
+4. audit نماد `Warehouse` در کل سورس و داده قبل از تصمیم schema.
+5. افزودن environment guard و تست منفی به `seed_demo` و `set_edit_days`.
