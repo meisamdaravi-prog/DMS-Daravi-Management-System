@@ -1,0 +1,2 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}
+<h1>{% dms_tr "تنظیمات شخصی" %}</h1><section><p>{% dms_tr "مهلت ویرایش فعلی" %} {{ edit_days }} {% dms_tr "روز است." %}</p><form method="post" action="{% url 'accounting:save_appearance' %}">{% csrf_token %}{{ form.as_p }}<button>{% dms_tr "ذخیره تنظیمات" %}</button></form></section>{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}
+<h1>{% dms_tr "مدیریت کدینگ حساب‌ها" %}</h1>
+<section>
+<p><a href="{% url 'accounting:catalog_create' 'account' %}">{% dms_tr "افزودن حساب" %}</a> · <a href="{% url 'accounting:chart_install' %}">{% dms_tr "الگوی پیشنهادی" %}</a></p>
+<form method="get"><label>{% dms_tr "جست‌وجوی کد یا نام" %} <input name="q" value="{{ query }}"></label><button>{% dms_tr "جست‌وجو" %}</button></form>
+{% if nodes %}<ul>{% include "accounting/chart_nodes.html" with nodes=nodes %}</ul>
+{% else %}<p>{% dms_tr "حسابی یافت نشد." %}</p>{% endif %}
+</section>{% endblock %}

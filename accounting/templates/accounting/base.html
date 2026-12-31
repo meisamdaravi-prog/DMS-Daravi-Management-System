@@ -1,0 +1,16 @@
+{% load i18n %}{% get_current_language as current_language %}{% load dms_i18n %}{% load static appearance_tags %}{% preview_theme as current_theme %}{% preview_preferences as prefs %}{% appearance_choices as theme_choices %}<!doctype html>
+<html lang="{{ current_language }}" dir="{% if current_language == 'fa' %}rtl{% else %}ltr{% endif %}" data-theme="{{ current_theme }}" data-font="{{ prefs.font_size }}" data-density="{{ prefs.density }}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% dms_tr "داشبورد" %}{% endblock %} | DMS</title>
+<link rel="stylesheet" href="{% static 'accounting/dms.css' %}">
+<script defer src="{% static 'accounting/i18n-en.js' %}"></script>
+<script defer src="{% static 'accounting/help.js' %}"></script></head>
+<body><div class="shell">
+<aside><p><a href="{% url 'accounting:choose_language' 'fa' %}">{% dms_tr "فارسی" %}</a> · <a href="{% url 'accounting:choose_language' 'en' %}">English</a></p><div class="brand">{% dms_tr "سامانه جامع مدیریت دراوی" %}<small>{% dms_tr "مدیریت مالی" %}</small></div>
+<nav><a href="{% url 'accounting:dashboard' %}">{% dms_tr "داشبورد" %}</a>
+<a href="{% url 'accounting:journals' %}">{% dms_tr "اسناد حسابداری" %}</a>
+<a href="{% url 'accounting:operations' %}">{% dms_tr "عملیات مالی" %}</a>
+<a href="{% url 'accounting:trial_balance' %}">{% dms_tr "تراز آزمایشی" %}</a><a href="{% url 'accounting:operation_create' %}">{% dms_tr "ثبت عملیات مالی" %}</a><a href="{% url 'accounting:journal_compose' %}">{% dms_tr "ثبت سند دستی" %}</a><a href="{% url 'accounting:financial_report' %}">{% dms_tr "گزارش دفاتر" %}</a><a href="{% url 'accounting:statements' %}">{% dms_tr "صورت‌های مالی" %}</a><a href="{% url 'accounting:catalog_home' %}">{% dms_tr "اطلاعات پایه" %}</a><a href="{% url 'accounting:invoice_compose' %}">{% dms_tr "فاکتور چندردیفی" %}</a><a href="{% url 'accounting:report_center' %}">{% dms_tr "مرکز گزارش‌ها" %}</a><a href="{% url 'accounting:opening' %}">{% dms_tr "سند افتتاحیه" %}</a><a href="{% url 'accounting:posting_settings' %}">{% dms_tr "حساب‌های پیش‌فرض" %}</a>
+<a href="{% url 'accounting:chart_install' %}">{% dms_tr "کدینگ نمونه" %}</a><a href="{% url 'accounting:reconciliation' %}">{% dms_tr "کنترل مغایرت" %}</a><a href="{% url 'accounting:setup_checklist' %}">{% dms_tr "راه‌اندازی مالی" %}</a><a href="{% url 'accounting:invoice_balances' %}">{% dms_tr "مانده فاکتورها" %}</a></nav>
+<a href="{% url 'accounting:appearance_settings' %}">{% dms_tr "تنظیمات شخصی" %}</a>
+<p><a href="{% url 'accounting:guide' current_language 'html' %}">{% if current_language == 'fa' %}راهنمای کاربری و فنی{% else %}User and technical guide{% endif %}</a></p><p><a href="{% url 'accounting:guide' current_language 'pdf' %}">PDF</a> · <a href="{% url 'accounting:guide' current_language 'txt' %}">TXT</a></p>{% include "accounting/help_dialog.html" %}</aside><main>{% block content %}{% endblock %}</main></div></body></html>

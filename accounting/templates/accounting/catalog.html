@@ -1,0 +1,1 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}<h1>{% dms_tr "اطلاعات پایه" %}</h1><section><ul>{% for key,title in catalog %}<li><a href="{% url 'accounting:catalog_list' key %}">{{ title }}</a></li>{% endfor %}</ul></section>{% endblock %}

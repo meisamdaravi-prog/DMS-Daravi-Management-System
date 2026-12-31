@@ -1,0 +1,15 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}
+<h1>{% dms_tr "پیش‌نمایش کدینگ پیشنهادی" %}</h1>
+<section>
+<p>{% dms_tr "پیش از افزودن، گروه، کل و معین‌ها را بررسی کنید. تفصیلی هنگام تعریف طرف حساب ساخته می‌شود." %}</p>
+{% for group in tree %}
+<details open><summary>{{ group.code }} · {{ group.name }}</summary>
+<ul>{% for general in group.children %}
+<li><details open><summary>{{ general.code }} · {{ general.name }}</summary>
+<ul>{% for sub in general.subs %}<li>{{ sub.code }} · {{ sub.name }}</li>{% endfor %}</ul>
+</details></li>{% endfor %}</ul></details>
+{% endfor %}
+{% if error %}<p>{{ error }}</p>{% endif %}
+<form method="post">{% csrf_token %}<button>{% dms_tr "تأیید و افزودن کدینگ پیشنهادی" %}</button></form>
+<p>{% dms_tr "حساب‌های موجود بازنویسی نمی‌شوند. در صورت تداخل، نصب متوقف می‌شود." %}</p>
+</section>{% endblock %}

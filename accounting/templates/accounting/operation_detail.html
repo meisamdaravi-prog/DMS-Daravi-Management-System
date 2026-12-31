@@ -1,0 +1,9 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}{% block content %}<h1>{{ doc.kind|kind_fa }} {{ doc.number|serial }}</h1><section><p>{{ doc.description }}</p><p>{% dms_tr "تخفیف کل" %} {{ doc.header_discount }} {% dms_tr "ریال" %}</p><p>{% dms_tr "مبلغ" %} {{ doc.total|rial }} {% dms_tr "ریال" %}</p><h2>{% dms_tr "اسناد مرتبط" %}</h2>
+<ul>{% for j in journals %}<li><a href="{% url 'accounting:journal_detail' j.pk %}">{{ j.number|serial }}</a> · {{ j.status|status_fa }}</li>{% empty %}<li>{% dms_tr "سند مرتبط وجود ندارد." %}</li>{% endfor %}</ul>
+<table><thead><tr><th>{% dms_tr "کالا" %}</th><th>{% dms_tr "تعداد" %}</th><th>{% dms_tr "قیمت واحد" %}</th><th>{% dms_tr "تخفیف ردیف" %}</th><th>{% dms_tr "سهم تخفیف کل" %}</th><th>{% dms_tr "مالیات" %}</th></tr></thead><tbody>{% for l in items %}<tr><td>{{ l.item.name }}</td><td>{{ l.quantity }}</td><td>{{ l.unit_price|rial }}</td><td>{{ l.discount|rial }}</td><td>{{ l.header_discount|rial }}</td><td>{{ l.tax|rial }}</td></tr>{% endfor %}</tbody></table></section>{% if doc.status == "registered" %}
+<p><a href="{% url 'accounting:operation_edit' doc.pk %}">{% dms_tr "ویرایش" %}</a> ·
+<a href="{% url 'accounting:document_void' doc.kind doc.pk %}">{% dms_tr "ابطال" %}</a></p>{% endif %}
+{% if doc.kind == "receipt" or doc.kind == "payment" %}
+<h2>{% dms_tr "تخصیص تسویه" %}</h2><a href="{% url 'accounting:settlement_add' doc.pk %}">{% dms_tr "افزودن تخصیص" %}</a>
+<ul>{% for a in doc.allocations.all %}<li>{{ a.invoice.number }} · {{ a.amount }}</li>{% endfor %}</ul>{% endif %}
+<p><a href="{% url 'accounting:operation_print' doc.pk %}">{% dms_tr "نسخه چاپی عملیات" %}</a></p>{% include "accounting/history.html" %}{% endblock %}

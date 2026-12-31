@@ -1,0 +1,8 @@
+{% load dms_i18n %}<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>{{ title }}</title>
+<style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#222;line-height:1.7}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:6px;text-align:right}
+thead{display:table-header-group}tr{break-inside:avoid}header{text-align:center;margin:15px}
+@media print{button{display:none}}</style></head><body>
+<button onclick="window.print()">{% dms_tr "چاپ / ذخیره PDF" %}</button>
+<header><h2>{{ company.name }}</h2><h1>{{ title }}</h1><p>{% dms_tr "سال مالی" %} {{ year.name }}</p></header>
+<table><thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>

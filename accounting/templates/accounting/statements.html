@@ -1,0 +1,12 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}
+{% block content %}<h1>{% dms_tr "صورت‌های مالی" %}</h1><section><form method="get">{{ form.as_p }}<button>{% dms_tr "نمایش" %}</button></form></section>
+{% if result %}<section><h2>{% dms_tr "سود و زیان" %}</h2>
+<p>{% dms_tr "درآمد:" %} {{ result.sums.revenue|rial }} {% dms_tr "ریال" %}</p><p>{% dms_tr "هزینه:" %} {{ result.sums.expense|rial }} {% dms_tr "ریال" %}</p><strong>{% dms_tr "سود یا زیان دوره:" %} {{ result.profit|rial }} {% dms_tr "ریال" %}</strong></section>
+<section><h2>{% dms_tr "ترازنامه" %}</h2><table><thead><tr><th>{% dms_tr "گروه" %}</th><th>{% dms_tr "مانده ریال" %}</th></tr></thead><tbody>
+<tr><td>{% dms_tr "دارایی" %}</td><td>{{ result.sums.asset|rial }}</td></tr>
+<tr><td>{% dms_tr "بدهی" %}</td><td>{{ result.sums.liability|rial }}</td></tr>
+<tr><td>{% dms_tr "حقوق مالکانه" %}</td><td>{{ result.sums.equity|rial }}</td></tr>
+<tr><td>{% dms_tr "سود یا زیان دوره" %}</td><td>{{ result.profit|rial }}</td></tr>
+<tr><td>{% dms_tr "اختلاف تراز" %}</td><td>{{ result.difference|rial }}</td></tr></tbody></table>
+{% if result.groups.unknown %}<p>{% dms_tr "برخی حساب‌ها طبقه‌بندی نشده‌اند. صورت مالی نیازمند بررسی است." %}</p>{% endif %}
+<button onclick="window.print()">{% dms_tr "چاپ / ذخیره PDF" %}</button></section>{% endif %}{% endblock %}

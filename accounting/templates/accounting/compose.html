@@ -1,0 +1,17 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}
+{% block content %}<h1>{% if opening %}{% dms_tr "ثبت سند افتتاحیه" %}{% elif journal %}{% dms_tr "ویرایش سند" %}{% else %}{% dms_tr "ثبت سند چندردیفی" %}{% endif %}</h1>
+<section><form method="post">{% csrf_token %}{{ header.as_p }}
+<h2>{% dms_tr "ردیف‌های سند" %}</h2>{{ lines.management_form }}{{ lines.non_form_errors }}
+<div id="line-list">{% for form in lines %}<fieldset class="line-row"><legend>{% dms_tr "ردیف" %} {{ forloop.counter }}</legend>{{ form.as_p }}</fieldset>{% endfor %}</div>
+<template id="empty-line"><fieldset class="line-row"><legend>{% dms_tr "ردیف جدید" %}</legend>{{ lines.empty_form.as_p }}</fieldset></template>
+<button type="button" id="add-line">{% dms_tr "افزودن ردیف" %}</button> <button type="submit">{% dms_tr "ثبت سند" %}</button></form></section>
+<script>
+document.getElementById("add-line").addEventListener("click", function(){
+  const total=document.getElementById("id_lines-TOTAL_FORMS");
+  const count=Number(total.value);
+  if(count>=200) return;
+  const html=document.getElementById("empty-line").innerHTML.replaceAll("__prefix__",String(count));
+  document.getElementById("line-list").insertAdjacentHTML("beforeend",html);
+  total.value=String(count+1);
+});
+</script>{% endblock %}

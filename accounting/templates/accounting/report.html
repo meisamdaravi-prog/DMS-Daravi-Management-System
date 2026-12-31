@@ -1,0 +1,9 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}
+{% block content %}<h1>{% dms_tr "گزارش دفاتر" %}</h1><section><form method="get">{{ form.as_p }}
+<label>{% dms_tr "نوع گزارش" %} <select name="mode"><option value="trial" {% if mode == "trial" %}selected{% endif %}>{% dms_tr "تراز آزمایشی" %}</option><option value="ledger" {% if mode == "ledger" %}selected{% endif %}>{% dms_tr "گردش حساب و تفصیلی" %}</option></select></label>
+<button>{% dms_tr "نمایش" %}</button></form></section><section><div class="scroll"><table>
+{% if mode == "ledger" %}<thead><tr><th>{% dms_tr "سند" %}</th><th>{% dms_tr "تاریخ" %}</th><th>{% dms_tr "حساب" %}</th><th>{% dms_tr "تفصیلی" %}</th><th>{% dms_tr "شرح" %}</th><th>{% dms_tr "بدهکار" %}</th><th>{% dms_tr "بستانکار" %}</th></tr></thead>
+<tbody>{% for l in rows %}<tr><td><a href="{% url 'accounting:journal_detail' l.journal.pk %}">{{ l.journal.number|serial }}</a></td><td>{{ l.journal.financial_date|jalali }}</td><td>{{ l.display_code }} · {{ l.account.name }}</td><td>{{ l.detail.name|default:"—" }}</td><td>{{ l.description }}</td><td>{{ l.debit|rial }}</td><td>{{ l.credit|rial }}</td></tr>{% empty %}<tr><td colspan="7">{% dms_tr "گردشی نیست." %}</td></tr>{% endfor %}</tbody>
+{% else %}<thead><tr><th>{% dms_tr "کد" %}</th><th>{% dms_tr "حساب" %}</th><th>{% dms_tr "گردش بدهکار" %}</th><th>{% dms_tr "گردش بستانکار" %}</th><th>{% dms_tr "مانده بدهکار" %}</th><th>{% dms_tr "مانده بستانکار" %}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{ r.account__code }}</td><td>{{ r.account__name }}</td><td>{{ r.debit|rial }}</td><td>{{ r.credit|rial }}</td><td>{{ r.debit_balance|rial }}</td><td>{{ r.credit_balance|rial }}</td></tr>{% empty %}<tr><td colspan="6">{% dms_tr "گردشی نیست." %}</td></tr>{% endfor %}</tbody>{% endif %}
+</table></div><button onclick="window.print()">{% dms_tr "چاپ / ذخیره PDF" %}</button></section>{% endblock %}

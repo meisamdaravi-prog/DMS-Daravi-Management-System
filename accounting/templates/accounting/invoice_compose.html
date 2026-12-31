@@ -1,0 +1,18 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}
+{% block content %}<h1>{% if doc %}{% dms_tr "ویرایش فاکتور" %}{% else %}{% dms_tr "فاکتور خرید یا فروش" %}{% endif %}</h1>
+<section><form method="post">{% csrf_token %}{{ header.as_p }}
+<h2>{% dms_tr "اقلام فاکتور" %}</h2>{{ rows.management_form }}{{ rows.non_form_errors }}
+<div id="items-list">{% for form in rows %}<fieldset class="line-row"><legend>{% dms_tr "ردیف" %} {{ forloop.counter }}</legend>{{ form.as_p }}</fieldset>{% endfor %}</div>
+<template id="empty-item"><fieldset class="line-row"><legend>{% dms_tr "ردیف جدید" %}</legend>{{ rows.empty_form.as_p }}</fieldset></template>
+<button type="button" id="add-item">{% dms_tr "افزودن ردیف" %}</button>
+<button name="action" value="calculate">{% dms_tr "محاسبه" %}</button><button name="action" value="save">{% dms_tr "ثبت فاکتور" %}</button>
+</form>
+{% if preview %}<p>{% dms_tr "مالیات" %} {{ preview.tax|rial }} {% dms_tr "ریال" %}</p><strong>{% dms_tr "جمع" %} {{ preview.total|rial }} {% dms_tr "ریال" %}</strong>{% endif %}</section>
+<script>
+document.getElementById("add-item").addEventListener("click",()=>{
+ const total=document.getElementById("id_items-TOTAL_FORMS"), n=Number(total.value);
+ if(n>=200)return;
+ document.getElementById("items-list").insertAdjacentHTML("beforeend",document.getElementById("empty-item").innerHTML.replaceAll("__prefix__",String(n)));
+ total.value=String(n+1);
+});
+</script>{% endblock %}

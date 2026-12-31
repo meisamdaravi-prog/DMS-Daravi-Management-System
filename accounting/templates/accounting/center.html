@@ -1,0 +1,8 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}
+{% block content %}<h1>{% dms_tr "مرکز گزارش‌ها" %}</h1><section><form method="get">{{ form.as_p }}<button>{% dms_tr "نمایش گزارش" %}</button></form></section>
+{% if columns %}<section><div class="scroll"><table><thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in page %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}<tr><td>{% dms_tr "داده‌ای یافت نشد." %}</td></tr>{% endfor %}</tbody></table></div>
+<p class="no-print">{% dms_tr "صفحه" %} {{ page.number }} {% dms_tr "از" %} {{ page.paginator.num_pages }}
+{% if page.has_previous %}<a href="?{{ query }}&page={{ page.previous_page_number }}">{% dms_tr "قبلی" %}</a>{% endif %}
+{% if page.has_next %}<a href="?{{ query }}&page={{ page.next_page_number }}">{% dms_tr "بعدی" %}</a>{% endif %}</p>
+<a class="no-print" href="{% url 'accounting:report_center_print' %}?{{ query }}" target="_blank">{% dms_tr "نسخه چاپ کامل / PDF" %}</a></section>{% endif %}{% endblock %}

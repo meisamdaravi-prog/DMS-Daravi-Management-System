@@ -1,0 +1,4 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}<h1>{{ title }}</h1><section><a href="{% url 'accounting:catalog_create' key %}">{% dms_tr "افزودن" %}</a><table><thead><tr><th>{% dms_tr "کد" %}</th><th>{% dms_tr "عنوان" %}</th><th>{% dms_tr "ویرایش" %}</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.code|default:"—" }}</td><td>{{ row.name }}</td><td><a href="{% url 'accounting:catalog_edit' key row.pk %}">{% dms_tr "ویرایش" %}</a> · <a href="{% url 'accounting:catalog_delete' key row.pk %}">{% dms_tr "حذف" %}</a>
+{% if key == "year" or key == "period" %}{% if not row.closed %} · <a href="{% url 'accounting:close_period' key row.pk %}">{% dms_tr "بستن" %}</a>{% endif %}{% endif %}
+</td></tr>{% empty %}<tr><td>{% dms_tr "موردی تعریف نشده است." %}</td></tr>{% endfor %}</tbody></table></section>{% endblock %}

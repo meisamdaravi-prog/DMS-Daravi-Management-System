@@ -1,0 +1,6 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}
+<h1>{% dms_tr "کنترل مغایرت مالی" %}</h1><section><form method="get"><select name="year" required>
+{% for y in years %}<option value="{{ y.pk }}" {% if y.pk == year.pk %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
+</select><button>{% dms_tr "بررسی" %}</button></form></section>
+{% if year %}<section>{% for kind,pk,message in issues %}<p>{{ kind }} · {{ pk }} · {{ message }}</p>
+{% empty %}<p>{% dms_tr "در کنترل‌های فعلی مغایرتی یافت نشد." %}</p>{% endfor %}</section>{% endif %}{% endblock %}

@@ -1,0 +1,30 @@
+from datetime import date
+from django.core.management.base import BaseCommand
+from django.db import transaction
+from accounting.models import Company, Branch, FiscalYear, FiscalPeriod, Account, Detail, Party, Unit, Item
+
+class Command(BaseCommand):
+    help = "Create sample business data for local preview."
+    @transaction.atomic
+    def handle(self, *args, **options):
+        company, _ = Company.objects.get_or_create(name="شرکت نمونه")
+        Branch.objects.get_or_create(company=company, code="001", defaults={"name":"مرکزی"})
+        year, _ = FiscalYear.objects.get_or_create(name="۱۴۰۵", defaults={"starts_on":date(2026,3,21),"ends_on":date(2027,3,20)})
+        FiscalPeriod.objects.get_or_create(year=year, name="دوره نمونه", defaults={"starts_on":year.starts_on,"ends_on":year.ends_on})
+        from accounting.chart_template import install_chart
+        from accounting.models import PostingDefaults
+        accounts=install_chart()
+        PostingDefaults.objects.get_or_create(company=company,defaults={
+            "receivable":accounts["120"],"payable":accounts["200"],"sales":accounts["400"],
+            "purchases":accounts["500"],"input_tax":accounts["130"],
+            "output_tax":accounts["230"],"expense":accounts["600"]})
+        party, _ = Party.objects.get_or_create(code="P001", defaults={"name":"طرف نمونه"})
+        detail = party.detail
+        if detail is None:
+            detail = Detail.objects.create(name=party.name)
+            party.detail = detail
+            party.save(update_fields=["detail"])
+        detail.accounts.add(*Account.objects.filter(code__in=["120","200"]))
+        unit, _ = Unit.objects.get_or_create(name="عدد")
+        Item.objects.get_or_create(code="I001", defaults={"name":"کالای نمونه","unit":unit})
+        self.stdout.write("Sample data ready.")

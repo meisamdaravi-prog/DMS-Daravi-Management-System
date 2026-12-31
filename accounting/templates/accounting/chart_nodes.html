@@ -1,0 +1,9 @@
+{% load dms_i18n %}{% for node in nodes %}
+<li>
+{% if node.children %}<details open><summary>{{ node.account.code }} · {{ node.account.name }}</summary>{% else %}<span>{{ node.account.code }} · {{ node.account.name }}</span>{% endif %}
+{% if not node.account.active %}<small>{% dms_tr "غیرفعال" %}</small>{% endif %}
+<a href="{% url 'accounting:catalog_edit' 'account' node.account.pk %}">{% dms_tr "ویرایش" %}</a>
+{% if node.reasons %}<small>{% dms_tr "حذف ممنوع به دلیل" %} {{ node.reasons|join:"، " }}</small>
+{% else %}<a href="{% url 'accounting:catalog_delete' 'account' node.account.pk %}">{% dms_tr "حذف" %}</a>{% endif %}
+{% if node.children %}<ul>{% include "accounting/chart_nodes.html" with nodes=node.children %}</ul></details>{% endif %}
+</li>{% endfor %}

@@ -1,0 +1,6 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}{% block content %}
+<h1>{% dms_tr "مانده فاکتورها" %}</h1><section><form method="get">{{ form.as_p }}<button>{% dms_tr "نمایش" %}</button></form></section>
+<section><p>{% dms_tr "فقط فاکتورها و تسویه‌های دارای سند حسابداری تأییدشده یا قطعی لحاظ می‌شوند." %}</p>
+<div class="scroll"><table><thead><tr><th>{% dms_tr "نوع" %}</th><th>{% dms_tr "شماره" %}</th><th>{% dms_tr "طرف حساب" %}</th><th>{% dms_tr "مبلغ" %}</th><th>{% dms_tr "تسویه" %}</th><th>{% dms_tr "مانده" %}</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.document.kind|kind_fa }}</td><td><a href="{% url 'accounting:operation_detail' r.document.pk %}">{{ r.document.number|serial }}</a></td><td>{{ r.document.party }}</td><td>{{ r.document.total|rial }}</td><td>{{ r.settled|rial }}</td><td>{{ r.remaining|rial }}</td></tr>{% empty %}<tr><td colspan="6">{% dms_tr "داده‌ای یافت نشد." %}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endblock %}

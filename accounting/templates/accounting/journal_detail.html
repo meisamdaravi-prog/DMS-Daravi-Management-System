@@ -1,0 +1,12 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}
+{% block content %}<h1>{% dms_tr "سند" %} {{ journal.number|serial }}</h1><section>
+<p>{% dms_tr "سال" %} {{ journal.year.name }} · {{ journal.branch.name }} · {{ journal.status|status_fa }}</p>
+<p>{{ journal.description }}</p>{% if journal.source %}<p>{% dms_tr "منشأ" %} <a href="{% url 'accounting:operation_detail' journal.source.pk %}">{{ journal.source.kind|kind_fa }} {{ journal.source.number|serial }}</a></p>{% endif %}
+<div class="scroll"><table><thead><tr><th>{% dms_tr "حساب" %}</th><th>{% dms_tr "تفصیلی" %}</th><th>{% dms_tr "شرح" %}</th><th>{% dms_tr "بدهکار" %}</th><th>{% dms_tr "بستانکار" %}</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td>{{ l.display_code }} · {{ l.account.name }}</td><td>{{ l.detail.name|default:"—" }}</td><td>{{ l.description }}</td><td>{{ l.debit|rial }}</td><td>{{ l.credit|rial }}</td></tr>{% endfor %}</tbody>
+<tfoot><tr><th colspan="3">{% dms_tr "جمع ریال" %}</th><th>{{ totals.debit|rial }}</th><th>{{ totals.credit|rial }}</th></tr></tfoot></table></div>
+{% if journal.status == "registered" %}<form method="post" action="{% url 'accounting:journal_transition' journal.pk %}">{% csrf_token %}<input type="hidden" name="target" value="approved"><button>{% dms_tr "تأیید پیش‌نمایش" %}</button></form>{% elif journal.status == "approved" %}<form method="post" action="{% url 'accounting:journal_transition' journal.pk %}">{% csrf_token %}<input type="hidden" name="target" value="final"><button>{% dms_tr "قطعی‌سازی پیش‌نمایش" %}</button></form>{% endif %}<button onclick="window.print()">{% dms_tr "چاپ" %}</button></section>{% if journal.status == "final" %}<a href="{% url 'accounting:correction_create' journal.pk %}">{% dms_tr "اصلاح مابه‌التفاوت" %}</a>{% endif %}
+{% if journal.status == "registered" and not journal.source_id %}
+<p><a href="{% url 'accounting:journal_compose_edit' journal.pk %}">{% dms_tr "ویرایش" %}</a> ·
+<a href="{% url 'accounting:document_void' 'journal' journal.pk %}">{% dms_tr "ابطال" %}</a></p>{% endif %}
+<p><a href="{% url 'accounting:journal_print' journal.pk %}">{% dms_tr "نسخه چاپی سند" %}</a></p>{% include "accounting/history.html" %}{% endblock %}

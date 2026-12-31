@@ -1,0 +1,6 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% block content %}
+<h1>{% dms_tr "راه‌اندازی اطلاعات مالی" %}</h1><section><p>{{ complete }} {% dms_tr "از ۵ مرحله تکمیل شده است." %}</p>
+<ol>{% for title,done,url,arg in steps %}<li>{% if done %}✓{% else %}○{% endif %}
+{% if arg %}<a href="{% url url arg %}">{{ title }}</a>{% else %}<a href="{% url url %}">{{ title }}</a>{% endif %}</li>{% endfor %}</ol>
+<p>{% dms_tr "برای افزودن کدینگ آماده، صفحه کدینگ نمونه را ببینید." %}</p>
+<a href="{% url 'accounting:chart_install' %}">{% dms_tr "کدینگ نمونه" %}</a></section>{% endblock %}

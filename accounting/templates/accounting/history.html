@@ -1,0 +1,5 @@
+{% load dms_i18n %}{% load finance %}<section><h2>{% dms_tr "پیوست‌ها" %}</h2>
+<ul>{% for a in attachments %}<li><a href="{% url 'accounting:attachment_download' a.pk %}">{{ a.original_name }}</a> · {{ a.created_at }}</li>{% empty %}<li>{% dms_tr "پیوستی ثبت نشده است." %}</li>{% endfor %}</ul>
+<form method="post" enctype="multipart/form-data" action="{% url 'accounting:attachment_add' object_kind object_pk %}">{% csrf_token %}<input type="file" name="file" accept=".pdf,.jpg,.jpeg" required><button>{% dms_tr "افزودن پیوست" %}</button></form></section>
+<section><h2>{% dms_tr "تاریخچه عملیات" %}</h2><table><thead><tr><th>{% dms_tr "رویداد" %}</th><th>{% dms_tr "انجام‌دهنده" %}</th><th>{% dms_tr "زمان" %}</th></tr></thead><tbody>
+{% for e in events %}<tr><td>{{ e.action }}</td><td>{{ e.actor_reference }}</td><td>{{ e.occurred_at }}</td></tr>{% empty %}<tr><td colspan="3">{% dms_tr "رویدادی ثبت نشده است." %}</td></tr>{% endfor %}</tbody></table></section>

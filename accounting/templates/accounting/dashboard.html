@@ -1,0 +1,6 @@
+{% extends "accounting/base.html" %}{% load dms_i18n %}{% load finance %}
+{% block content %}<header><h1>{% dms_tr "داشبورد مالی" %}</h1><p>{% dms_tr "سال مالی" %} {{ year.name|default:"تعریف نشده" }}</p></header>
+<div class="cards"><section><small>{% dms_tr "اسناد در انتظار تأیید" %}</small><strong>{{ pending }}</strong></section>
+<section><small>{% dms_tr "اسناد تأییدشده و قطعی" %}</small><strong>{{ approved }}</strong></section>
+<section><small>{% dms_tr "عملیات مالی ثبت‌شده" %}</small><strong>{{ operations }}</strong></section></div>
+<section><h2>{% dms_tr "آخرین اسناد" %}</h2>{% include "accounting/journal_table.html" with rows=recent %}</section>{% endblock %}
