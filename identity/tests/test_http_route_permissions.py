@@ -1,0 +1,78 @@
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.core.management import call_command
+
+from accounting.models import Branch, Company, FinancialDocument, FiscalYear
+from identity.access_models import (
+    BranchMembership,
+    CompanyMembership,
+    Permission,
+    Role,
+    RolePermission,
+)
+
+
+@override_settings(DMS_ENFORCE_ACCESS_CONTROL=True)
+class SensitiveRoutePermissionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.company = Company.objects.create(name="Sensitive Route Company")
+        cls.branch = Branch.objects.create(company=cls.company, name="Sensitive Branch", code="SR")
+        call_command("seed_rbac", apply=True, verbosity=0)
+        User = get_user_model()
+        cls.accountant = User.objects.create_user(username="route-accountant", password="Test-Password-123!")
+        cls.admin = User.objects.create_user(username="route-company-admin", password="Test-Password-123!")
+        cls.accountant_membership = CompanyMembership.objects.create(user=cls.accountant, company=cls.company)
+        cls.accountant_branch_membership = BranchMembership.objects.create(
+            company_membership=cls.accountant_membership, branch=cls.branch
+        )
+        cls.admin_membership = CompanyMembership.objects.create(user=cls.admin, company=cls.company)
+        RolePermission.objects.filter(
+            role__company=cls.company, role__code="accountant"
+        ).exclude(permission__code="operation.void").exists()
+        from identity.access_models import RoleAssignment
+        RoleAssignment.objects.create(
+            company_membership=cls.accountant_membership,
+            branch_membership=cls.accountant_branch_membership,
+            role=Role.objects.get(company=cls.company, code="accountant"),
+        )
+        RoleAssignment.objects.create(
+            company_membership=cls.admin_membership,
+            role=Role.objects.get(company=cls.company, code="company_admin"),
+        )
+        cls.year = FiscalYear.objects.create(
+            name="1405-route", starts_on=date(2026, 3, 21), ends_on=date(2027, 3, 20)
+        )
+        cls.invoice = FinancialDocument.objects.create(
+            kind="sale", branch=cls.branch, year=cls.year,
+            financial_date=date(2026, 4, 1), total=1000, status="registered",
+        )
+
+    def _select_branch(self):
+        response = self.client.post("/identity/branches/", {"branch_id": self.branch.pk})
+        self.assertEqual(response.status_code, 302)
+
+    def test_branch_accountant_can_read_but_cannot_mutate_company_master_data(self):
+        self.client.force_login(self.accountant)
+        self._select_branch()
+        self.assertEqual(self.client.get("/catalog/item/").status_code, 200)
+        self.assertEqual(self.client.get("/catalog/item/new/").status_code, 403)
+        self.assertEqual(self.client.post("/catalog/item/new/", {}).status_code, 403)
+        self.assertEqual(self.client.post("/catalog/item/1/", {}).status_code, 403)
+
+    def test_company_admin_can_create_and_edit_company_master_data(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get("/catalog/item/new/").status_code, 200)
+        self.assertEqual(self.client.post("/catalog/item/new/", {}).status_code, 200)
+        self.assertEqual(self.client.post(f"/catalog/item/{self.invoice.pk}/", {}).status_code, 200)
+
+    def test_sales_invoice_void_does_not_fall_back_to_generic_operation_void(self):
+        accountant_role = Role.objects.get(company=self.company, code="accountant")
+        generic_void = Permission.objects.get(code="operation.void")
+        RolePermission.objects.create(role=accountant_role, permission=generic_void)
+        self.client.force_login(self.accountant)
+        self._select_branch()
+        response = self.client.post(f"/void/sale/{self.invoice.pk}/")
+        self.assertEqual(response.status_code, 403)
