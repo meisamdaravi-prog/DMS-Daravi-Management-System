@@ -256,3 +256,46 @@
 - [ ] تمام مسیرهای فایل و storage از نظر authorization بررسی شوند.
 - [ ] CI PR مستقل اجرا و نتایج ثبت شود.
 - [ ] هیچ کد اجرایی در این PR تغییر نکند.
+
+
+## 12. یافته‌های تکمیلی Viewها و مسیرهای گزارش/مدیریت
+
+در دور تکمیلی، فایل‌های زیر نیز از main بررسی شدند:
+`revision_views.py`, `closing_views.py`, `center_views.py`, `report_print.py`, `reconciliation_view.py`, `aging_view.py`, `default_views.py`, `journal_composer.py`, `master_delete.py`, `setup_views.py`.
+
+| مسیر | یافته تکمیلی | اقدام |
+|---|---|---|
+| `revision_views.journal_edit` | Journal با pk عمومی دریافت می‌شود؛ فرم Branch عمومی است؛ actor ثابت | scoped lookup و مجوز و actor معتبر |
+| `revision_views.document_void` | نوع سند محدود شده، اما هدف با pk دریافت می‌شود | scoped lookup، مجوز ابطال و ثبت actor |
+| `revision_views.settlement_add` | فرم Allocation به Branch/Year/Party پرداخت محدود می‌شود؛ خود Payment با pk عمومی دریافت می‌شود | ابتدا Payment scoped شود؛ قاعده cross-branch فعلی حفظ شود |
+| `revision_views.operation_edit` | FinancialDocument با pk عمومی؛ فرم عمومی | scoped lookup و جلوگیری از branch tampering |
+| `closing_views.close` | FiscalYear/FiscalPeriod با pk عمومی و actor ثابت؛ درخواست POST بدون محافظ مجوز مشاهده‌شده | مجوز مستقل بستن دوره/سال و audit actor |
+| `center_views.CenterForm` | Branch اختیاری و querysets عمومی؛ گزارش‌های trial/journal/ledger/party/treasury و اسناد | دامنه از context سرور؛ تجمیع شرکت با مجوز مجزا |
+| `report_print.print_center` | همان run_report و فیلتر اختیاری Branch در مسیر چاپ | چاپ باید دقیقاً همان authorization گزارش را اعمال کند |
+| `reconciliation_view` | تمام سال‌ها را در فرم/لیست می‌دهد و reconcile(year) بدون Branch scope اجرا می‌شود | دامنه reconciliation مشخص و مجوزدار |
+| `aging_view` | Branch اختیاری و Party عمومی؛ invoice_balances با Branch خالی | aging نیز ممکن است داده تجمیعی افشا کند؛ scope اجباری |
+| `default_views.posting_settings` | Company.objects.first و get_or_create؛ actor ثابت | invariant تک‌شرکتی، مجوز تغییر و actor معتبر |
+| `default_views.chart_install` | نصب کدینگ از POST؛ محافظ مجوز در View مشاهده نشد | مجوز مدیریتی و idempotency/transaction بررسی شود |
+| `journal_composer.compose` | Journal با pk عمومی؛ Branch و سال و دوره از فرم عمومی | scoped lookup و محدودیت Branch/period |
+| `master_delete.confirm_delete` | رکورد کاتالوگ با pk عمومی؛ حذف فیزیکی بعضی داده‌های پایه | authorization، scope کاتالوگ و سیاست غیرفعال‌سازی |
+| `setup_views.setup_checklist` | وضعیت setup شرکت/شعبه/سال/حساب را از داده عمومی می‌خواند | فقط برای نقش مجاز؛ اطلاعات حساس پیکربندی افشا نشود |
+
+### یافته مهم درباره حذف اطلاعات پایه
+`master_delete.delete_unused` برای برخی موجودیت‌ها حذف فیزیکی را مجاز می‌داند و برای Detail و Account کنترل سابقه دارد؛ اما سیاست یکپارچه‌ای برای Item، Unit، Party و همه داده‌های پایه مشاهده نشد. پیش از داده واقعی باید سیاست «غیرفعال‌سازی به‌جای حذف» برای هر master data تصویب و آزمون شود. Item دارای InvoiceLine باید به دلیل PROTECT حذف‌پذیر نباشد؛ Item استفاده‌نشده نیز بهتر است به‌جای حذف فیزیکی غیرفعال شود تا کدها/ارجاعات و audit پایدار بمانند.
+
+### یافته درباره مسیرهای POST و HTTP method
+برخی عملیات تغییردهنده مانند closing، catalog edit/delete، attachment_add و chart_install در Viewها با POST branch می‌شوند، اما در فایل‌های بررسی‌شده decorator/authorization سراسری یا کنترل دسترسی قابل اتکا مشاهده نشد. همه مسیرهای تغییر باید POST-only باشند، CSRF فعال داشته باشند و مجوز عملیاتی را در سرور enforce کنند. این گزارش جایگزین بررسی تنظیمات middleware و CSRF در کل پروژه نیست.
+
+## 13. تکمیل پوشش ممیزی و مواردی که هنوز باید با اجرای تست اثبات شوند
+
+- [x] مدل‌ها، روابط اصلی، قیود و کلیدهای خارجی
+- [x] Queryهای اصلی داشبورد، دفتر، اسناد، جزئیات و گزارش مالی
+- [x] فرم‌های عملیات و فاکتور، کاتالوگ و composer سند دستی
+- [x] سرویس‌های ثبت، ثبت سند، اصلاح، ابطال، تسویه، پیوست و تنظیمات پیش‌فرض
+- [x] مسیرهای چاپ، مرکز گزارش، تطبیق، aging، بستن دوره، حذف master data و setup
+- [ ] اجرای آزمون‌های IDOR/cross-branch روی endpointها (هنوز اجرا نشده)
+- [ ] اجرای data profiling روی clone Sandbox (هنوز اجرا نشده)
+- [ ] آزمون Migration و Backfill و rollback (هنوز طراحی اجرایی/اجرا نشده)
+- [ ] آزمون‌های SQLite/PostgreSQL برای اصلاحات آینده
+
+تکمیل بررسی ایستا به معنی رفع نقص نیست. تمام یافته‌های امنیتی و scope در وضعیت باز باقی می‌مانند تا اصلاح و با تست منفی اثبات شوند.
