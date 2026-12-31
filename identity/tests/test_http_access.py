@@ -357,7 +357,7 @@ class IdentityHttpBoundaryTests(TestCase):
         type(self.accountant).objects.filter(pk=self.accountant.pk).update(is_active=False)
         response = self.client.get("/journals/")
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/identity/logout/", response.url)
+        self.assertIn("/identity/login/", response.url)
 
     def test_branch_manager_can_revoke_membership_only_in_active_branch(self):
         self.client.force_login(self.branch_manager_user)
