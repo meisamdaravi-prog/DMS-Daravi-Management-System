@@ -443,3 +443,39 @@
 3. افزودن ماتریس تست HTTP برای detail/edit/void/settlement/print/report/attachment/closing/catalog/setup.
 4. audit نماد `Warehouse` در کل سورس و داده قبل از تصمیم schema.
 5. افزودن environment guard و تست منفی به `seed_demo` و `set_edit_days`.
+
+
+## 18. ممیزی تکمیلی Identity و تنظیمات Production
+
+### 18.1 آنچه از Identity واقعاً در main وجود دارد
+
+- اپ `identity` در `INSTALLED_APPS` ثبت شده و `AUTH_USER_MODEL = "identity.User"` است؛ بنابراین مدل کاربر سفارشی از همین حالا بخشی از schema پایه پروژه است.
+- مدل `identity.User` از `AbstractBaseUser` و `PermissionsMixin` مشتق شده و username نرمال‌شده و case-insensitive، موبایل اختیاری با قالب E.164، email و پرچم‌های فنی staff/superuser دارد.
+- `UserManager` ساخت کاربر عادی را از اعطای staff/superuser جدا می‌کند؛ این یک کنترل مثبت است. قید یکتایی username با Lower و قید یکتایی موبایل غیرخالی در migration نیز تعریف شده‌اند.
+- یک migration اولیه برای User و یک فایل تست `identity/tests/test_user.py` وجود دارد. تست‌ها normalization، یکتایی username، lookup بدون حساسیت به بزرگی/کوچکی، رد username نامعتبر، محدودیت staff در create_user، superuser و قالب موبایل را پوشش می‌دهند.
+- در دایرکتوری identity فعلی، فایل‌های `urls.py` و `views.py` وجود ندارند؛ فهرست فایل‌ها شامل مدل، manager، migration و تست مدل کاربر است.
+- در مدل User مشاهده‌شده، عضویت Organization/Branch، نقش کسب‌وکاری، permission اختصاصی DMS، انتخاب شعبه فعال، session lifecycle یا OTP تعریف نشده است. `PermissionsMixin` فقط امکانات عمومی permission/group جنگو را فراهم می‌کند و به‌تنهایی RBAC شعبه‌ای موردنیاز محصول را پیاده نمی‌کند.
+
+### 18.2 پیامد برای مسیر ورود
+
+- `LOGIN_URL` و `LOGOUT_REDIRECT_URL` هر دو به `/accounts/login/` اشاره می‌کنند.
+- URLconf ریشه فعلی فقط `accounting.urls` را include می‌کند و هیچ route ورود/خروج identity در آن ثبت نشده است.
+- بنابراین مدل پایه کاربر موجود است، اما جریان HTTP ورود/خروج و مسیرهای مدیریت هویت هنوز در این شاخه قابل مشاهده نیستند. این نتیجه دقیق‌تر از تعبیر «اپ Identity وجود ندارد» است: **اپ و مدل User وجود دارند، ولی لایه endpoint و عضویت/دسترسی شعبه‌ای هنوز در فایل‌های فعلی پیاده نشده‌اند.**
+- پیش از تغییر تست‌های وب، باید قرارداد ورود/خروج، redirect، پاسخ API، بازیابی/تغییر رمز و نشست فعال طراحی شود. سپس تمام endpointهای حسابداری به‌صورت deny-by-default محافظت شوند.
+
+### 18.3 تنظیمات Production و Reverse Proxy
+
+- `production.py` در نبود هر یک از `DMS_SECRET_KEY`، `DMS_ALLOWED_HOSTS`، `DMS_CSRF_TRUSTED_ORIGINS` و `DMS_DATABASE_URL` fail-closed می‌کند؛ DEBUG خاموش است؛ کلید کمتر از 50 کاراکتر، wildcard در ALLOWED_HOSTS و origin غیر HTTPS رد می‌شوند.
+- دیتابیس Production فقط PostgreSQL URL می‌پذیرد و SSL mode پیش‌فرض `require` است. Session و CSRF cookie امن و `SECURE_SSL_REDIRECT` فعال‌اند.
+- در `base.py`، اعتماد به `X-Forwarded-Proto` فقط با `DMS_TRUST_X_FORWARDED_PROTO=1` فعال می‌شود و به‌صورت پیش‌فرض خاموش است. اگر TLS در reverse proxy خاتمه یابد، deployment باید فقط در صورتی این گزینه را فعال کند که proxy مورد اعتماد header را بازنویسی/پاک‌سازی کند؛ در غیر این صورت تشخیص HTTPS و redirect باید در محیط واقعی آزمون شود.
+- HSTS به‌صورت پیش‌فرض صفر است و از طریق `DMS_HSTS_SECONDS` تنظیم می‌شود. فعال‌سازی HSTS و includeSubDomains/preload باید پس از تأیید دامنه‌ها و رفتار HTTPS انجام شود، نه به‌صورت حدسی.
+- تنظیمات مثبت فوق به معنی امن بودن کل سامانه نیست؛ نبود endpoint احراز هویت و نبود authorization در Viewها همچنان مانع اصلی است.
+
+### 18.4 گیت‌های جدید Identity
+
+1. حفظ `AUTH_USER_MODEL` فعلی؛ تغییر User model پس از ایجاد داده عملیاتی می‌تواند migration پرریسک ایجاد کند.
+2. طراحی عضویت کاربر در شرکت/شعبه، نقش‌ها و permissionها به‌صورت مستقل از `is_staff` و `is_superuser`.
+3. تعریف endpointهای ورود/خروج و مسیرهای واقعی login/logout پیش از تغییر تست‌های وب.
+4. تعریف session lifecycle، انقضای نشست و سیاست نشست هم‌زمان؛ این موارد در مدل فعلی User دیده نشدند.
+5. افزودن تست‌های HTTP برای anonymous/authenticated/unauthorized و تست‌های cross-branch.
+6. افزودن تست تنظیمات production پشت reverse proxy با header مورد اعتماد و بدون آن؛ بدون دسترسی یا تغییر VPS.
