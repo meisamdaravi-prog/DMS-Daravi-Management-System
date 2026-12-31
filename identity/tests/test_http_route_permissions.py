@@ -4,13 +4,14 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.core.management import call_command
 
-from accounting.models import Branch, Company, FinancialDocument, FiscalYear
+from accounting.models import Branch, Company, FinancialDocument, FiscalYear, Item, Unit
 from identity.access_models import (
     BranchMembership,
     CompanyMembership,
     Permission,
     Role,
     RolePermission,
+    RoleAssignment,
 )
 
 
@@ -29,10 +30,6 @@ class SensitiveRoutePermissionTests(TestCase):
             company_membership=cls.accountant_membership, branch=cls.branch
         )
         cls.admin_membership = CompanyMembership.objects.create(user=cls.admin, company=cls.company)
-        RolePermission.objects.filter(
-            role__company=cls.company, role__code="accountant"
-        ).exclude(permission__code="operation.void").exists()
-        from identity.access_models import RoleAssignment
         RoleAssignment.objects.create(
             company_membership=cls.accountant_membership,
             branch_membership=cls.accountant_branch_membership,
@@ -49,6 +46,8 @@ class SensitiveRoutePermissionTests(TestCase):
             kind="sale", branch=cls.branch, year=cls.year,
             financial_date=date(2026, 4, 1), total=1000, status="registered",
         )
+        unit = Unit.objects.create(name="Route Unit")
+        cls.item = Item.objects.create(code="ROUTE-ITEM", name="Route Item", unit=unit)
 
     def _select_branch(self):
         response = self.client.post("/identity/branches/", {"branch_id": self.branch.pk})
@@ -60,13 +59,14 @@ class SensitiveRoutePermissionTests(TestCase):
         self.assertEqual(self.client.get("/catalog/item/").status_code, 200)
         self.assertEqual(self.client.get("/catalog/item/new/").status_code, 403)
         self.assertEqual(self.client.post("/catalog/item/new/", {}).status_code, 403)
-        self.assertEqual(self.client.post("/catalog/item/1/", {}).status_code, 403)
+        self.assertEqual(self.client.post(f"/catalog/item/{self.item.pk}/", {}).status_code, 403)
 
     def test_company_admin_can_create_and_edit_company_master_data(self):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get("/catalog/item/new/").status_code, 200)
         self.assertEqual(self.client.post("/catalog/item/new/", {}).status_code, 200)
-        self.assertEqual(self.client.post(f"/catalog/item/{self.invoice.pk}/", {}).status_code, 200)
+        self.assertEqual(self.client.get(f"/catalog/item/{self.item.pk}/").status_code, 200)
+        self.assertEqual(self.client.post(f"/catalog/item/{self.item.pk}/", {}).status_code, 200)
 
     def test_sales_invoice_void_does_not_fall_back_to_generic_operation_void(self):
         accountant_role = Role.objects.get(company=self.company, code="accountant")
