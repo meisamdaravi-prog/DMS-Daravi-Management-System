@@ -4,16 +4,12 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-  push:
-    branches:
-      - main
-      - chore/environment-settings-permission-check
 
 permissions:
   contents: read
 
 concurrency:
-  group: dms-ci-${{ github.workflow }}-${{ github.ref }}
+  group: dms-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
