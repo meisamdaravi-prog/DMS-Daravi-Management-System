@@ -95,6 +95,14 @@ def transition_journal(journal_id, target, actor):
     allowed = {("registered", "approved"), ("approved", "final")}
     if (journal.status, target) not in allowed:
         raise ValueError(tr_lazy("تغییر وضعیت مجاز نیست"))
+    if target == "approved":
+        registration_event = DocumentEvent.objects.filter(
+            object_type="journal",
+            object_id=journal.pk,
+            action="registered",
+        ).order_by("occurred_at", "pk").first()
+        if registration_event is None or registration_event.actor_reference == actor:
+            raise ValueError(tr_lazy("تأییدکننده باید با ثبت‌کننده سند متفاوت باشد و ثبت‌کننده قابل احراز باشد"))
     lines = [{"account": l.account, "detail": l.detail, "debit": l.debit, "credit": l.credit}
              for l in journal.lines.select_related("account", "detail")]
     # Inactive historical accounts may still require an explicit review.
