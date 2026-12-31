@@ -29,6 +29,8 @@ PERMISSION_CATALOG = [
     ("attachment.upload", "branch", True, False, False),
     ("branch.manage", "company", False, False, False),
     ("master.view", "company", True, False, False),
+    ("master.create", "company", True, False, False),
+    ("master.edit", "company", True, False, False),
     ("master.branch.view", "branch", True, False, False),
     ("master.branch.create", "branch", True, False, False),
     ("master.branch.edit", "branch", True, False, False),
@@ -62,7 +64,8 @@ PERMISSION_CATALOG = [
 
 ROLE_GRANTS = {
     "company_admin": {
-        "branch.manage", "master.view", "master.deactivate", "report.company_aggregate", "fiscal_period.view",
+        "branch.manage", "master.view", "master.create", "master.edit", "master.deactivate",
+        "report.company_aggregate", "fiscal_period.view", "fiscal_period.close",
         "membership.company.view", "membership.company.invite", "membership.company.revoke",
         "invoice.sales.edit.grant",
         "role.view", "role.create", "role.edit", "role.deactivate", "role.assign",
@@ -80,7 +83,7 @@ ROLE_GRANTS = {
         "invoice.purchase.create", "operation.view", "operation.create",
         "settlement.view", "settlement.create", "report.view", "report.print",
         "attachment.view", "attachment.upload", "master.branch.view",
-        "master.branch.create", "master.branch.edit", "fiscal_period.branch.view",
+        "fiscal_period.branch.view",
     },
     "sales_operator": {
         "dashboard.view", "invoice.sales.view", "invoice.sales.create",
