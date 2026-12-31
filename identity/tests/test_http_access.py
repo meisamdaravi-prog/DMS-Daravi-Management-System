@@ -1,4 +1,5 @@
 import tempfile
+from pathlib import Path
 from datetime import date
 
 from django.contrib.auth import get_user_model
@@ -414,14 +415,16 @@ class IdentityHttpBoundaryTests(TestCase):
         )
         self.client.force_login(self.accountant)
         self._select_branch(self.branch_a.pk)
-        with tempfile.TemporaryDirectory() as media_root:
-            with override_settings(MEDIA_ROOT=media_root):
+        with tempfile.TemporaryDirectory() as media_root, tempfile.TemporaryDirectory() as private_root:
+            with override_settings(MEDIA_ROOT=media_root, PRIVATE_MEDIA_ROOT=private_root):
                 response=self.client.post(
                     f"/attachments/add/sale/{own_invoice.pk}/",
                     {"file":SimpleUploadedFile("invoice.pdf",b"%PDF-1.4 audit",content_type="application/pdf")},
                 )
+                attachment=Attachment.objects.get(object_type="sale",object_id=own_invoice.pk)
+                self.assertTrue(Path(private_root, attachment.file_reference).is_file())
+                self.assertFalse(Path(media_root, attachment.file_reference).exists())
         self.assertEqual(response.status_code,302)
-        attachment=Attachment.objects.get(object_type="sale",object_id=own_invoice.pk)
         event=DocumentEvent.objects.get(object_type="sale",object_id=own_invoice.pk,action="attachment_added")
         expected=f"user:{self.accountant.pk}"
         self.assertEqual(attachment.actor_reference,expected)
