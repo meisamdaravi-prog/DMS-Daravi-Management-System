@@ -1,0 +1,10 @@
+# Additional DMS local/runtime exclusions (append to the existing root .gitignore)
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-journal
+*.db
+*.db-journal
+staticfiles/
+collected_static/
+media/
