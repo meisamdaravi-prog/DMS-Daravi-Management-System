@@ -299,3 +299,47 @@
 - [ ] آزمون‌های SQLite/PostgreSQL برای اصلاحات آینده
 
 تکمیل بررسی ایستا به معنی رفع نقص نیست. تمام یافته‌های امنیتی و scope در وضعیت باز باقی می‌مانند تا اصلاح و با تست منفی اثبات شوند.
+
+
+## 14. موجودی واقعی Migrationها، تست‌ها و ابزارهای داده در main
+
+در بررسی ساختار کامل Git tree شاخه main با commit مبنای سند، موارد زیر تأیید شد:
+
+### 14.1 Migrationهای موجود
+در `accounting/migrations` ده migration شماره‌دار وجود دارد:
+- `0001_initial.py`
+- `0002_account_category.py`
+- `0003_financialdocument_header_discount_and_more.py`
+- `0004_account_is_treasury.py`
+- `0005_journal_entry_kind_and_more.py`
+- `0006_postingdefaults.py`
+- `0007_appearancepreference.py`
+- `0008_appearancepreference_density_and_more.py`
+- `0009_alter_detail_code.py`
+- `0010_editingpreference.py`
+
+این فهرست فقط وضعیت migration files در Git است؛ از آن نمی‌توان نتیجه گرفت همه migrationها روی دیتابیس مشخصی اجرا شده‌اند یا schema دیتابیس با main یکسان است. برای اثبات باید `showmigrations` و introspection روی clone Sandbox انجام شود.
+
+### 14.2 تست‌های موجود
+در پوشه accounting دست‌کم این فایل‌های تست ثبت شده‌اند:
+`test_acceptance.py`, `test_aging.py`, `test_appearance.py`, `test_center.py`, `test_chart_codes.py`, `test_chart_lifecycle.py`, `test_closing.py`, `test_composer.py`, `test_defaults.py`, `test_integration.py`, `test_invoices.py`, `test_iteration2.py`, `test_localization.py`, `test_master.py`, `test_operations.py`, `test_personal_settings.py`, `test_postgres_concurrency.py`, `test_print.py`, `test_reconciliation.py`, `test_report_print.py`, `test_revisions.py`, `test_setup.py`, `test_web.py`, `tests.py`.
+
+وجود این فایل‌ها به معنی پوشش آزمون‌های امنیتی branch isolation نیست. باید محتوای تست‌ها بررسی شود و تست‌های منفی دست‌کاری شناسه، cross-branch، پیوست و گزارش تجمیعی به‌طور مشخص اضافه شوند. هیچ تستی در این مرحله اجرا نشده است.
+
+### 14.3 مدیریت داده آزمایشی
+در `accounting/management/commands` فقط `seed_demo.py` و `set_edit_days.py` به‌علاوه init دیده شد. در وضعیت فعلی فرمان مستقل profile/audit یا reset demo data در این مسیر مشاهده نشد. پیش از ساخت ابزار جدید باید seed_demo.py از نظر idempotency، محدودیت محیط و side effect بررسی شود.
+
+### 14.4 CI
+در Git tree شاخه main فایل workflow زیر `.github/workflows` مشاهده نشد. برای head فعلی PR4 نیز GitHub Actions run با event مربوط به pull_request برنگرداند و combined commit status خالی بود. بنابراین وضعیت صحیح **CI تعریف/گزارش نشده** است، نه اینکه CI موفق شده باشد. طراحی و افزودن CI باید در یک PR مستقل با اجرای SQLite و PostgreSQL و تست‌های واقعی انجام شود.
+
+## 15. گام بعدی مجاز برای Data Profiling
+
+در حال حاضر دسترسی تأییدشده به clone Sandbox یا خروجی دیتابیس در این مکالمه وجود ندارد؛ بنابراین هیچ عددی درباره Company، Branch، InvoiceLine، Item، Journal یا Allocation اعلام نمی‌شود و هیچ اتصال به VPS/Production انجام نمی‌شود.
+
+برای ادامه سریع و بدون ریسک، مسیر مناسب این است:
+1. ساخت یک snapshot/clone از دیتابیس Sandbox موجود (نه Production) توسط محیطی که به آن دسترسی دارد.
+2. اجرای گزارش فقط‌خواندنی روی clone: تعداد جداول/رکوردها، showmigrations، foreign-key integrity و queryهای profiling مندرج در بخش 8.
+3. ذخیره خروجی بدون داده شخصی/محرمانه در artifact امن؛ در گزارش GitHub فقط آمار تجمیعی و موارد مغایرت بدون اطلاعات هویتی ثبت شود.
+4. بررسی seed_demo.py و مقایسه داده تولیدشده با مدل فعلی؛ اجرای seed/reset تا زمان بررسی کد و تأیید محیط انجام نشود.
+
+**توقف ایمنی:** تا فراهم شدن clone Sandbox و احراز هویت محیط، data profiling واقعی ممکن نیست. این مانع را با حدس یا اجرای دستور روی VPS جایگزین نکنید.
