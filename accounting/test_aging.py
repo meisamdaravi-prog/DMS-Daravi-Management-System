@@ -15,9 +15,9 @@ class AgingTests(TestCase):
             date=year.starts_on,actor="test",party=Party.objects.get(),
             mapping={"receivable":ar,"sales":Account.objects.get(code="400")})
         sale=register_operation(**common,kind="sale",items=[dict(item=Item.objects.get(),quantity=1,unit_price=100)])
-        transition_journal(sale.journals.get().pk,"approved","test")
+        transition_journal(sale.journals.get().pk,"approved","approver")
         receipt=register_operation(**common,kind="receipt",amount=40,settlement_account=Account.objects.get(code="102"))
         allocate(payment_id=receipt.pk,invoice_id=sale.pk,amount=40,actor="test")
         self.assertEqual(invoice_balances(year=year)[0]["remaining"],100)
-        transition_journal(receipt.journals.get().pk,"approved","test")
+        transition_journal(receipt.journals.get().pk,"approved","approver")
         self.assertEqual(invoice_balances(year=year)[0]["remaining"],60)
