@@ -1,0 +1,287 @@
+راهنمای کاربری و فنی DMS
+فاز اول | نسخه ۲۱
+
+1. دامنه سامانه
+DMS پیش‌نمایش یک سامانه مدیریت مالی برای یک شرکت و چند شعبه است. فاز اول شامل اطلاعات پایه، کدینگ، ثبت و تأیید سند، خرید و فروش، دریافت و پرداخت، هزینه، تسویه و گزارش‌هاست. فروشگاه، حقوق و دستمزد، دبیرخانه و انبار کامل برای فازهای بعدی هستند.
+واحد پیش‌فرض ریال است. چندارزی به فاز بعد موکول شده است. این بسته هویت ورود و دسترسی عملیاتی تکمیل‌شده ندارد و برای انتشار عمومی آماده نیست.
+
+2. شروع کار محلی
+Python 3.12 و وابستگی‌های requirements.txt را آماده کنید. در پوشه پروژه، فرمان‌های python manage.py migrate و سپس python manage.py runserver 127.0.0.1:8000 را اجرا کنید. برای داده آزمایشی می‌توانید در پایگاه خالی python manage.py seed_demo را اجرا کنید. این فرمان داده نمونه می‌سازد و برای داده واقعی در نظر گرفته نشده است.
+در مرورگر نشانی محلی نمایش‌داده‌شده را باز کنید. از راه‌اندازی مالی برای مشاهده مراحل شرکت، شعبه، سال مالی، کدینگ و حساب‌های پیش‌فرض استفاده کنید.
+
+3. اطلاعات پایه و کدینگ
+در اطلاعات پایه، شرکت، شعبه، سال و دوره مالی، واحد، کالا، طرف حساب و حساب‌ها را تعریف کنید. صفحه کدینگ نمونه پیش‌نمایش گروه، کل و معین را نشان می‌دهد. پس از بررسی، افزودن کدینگ پیشنهادی را انتخاب کنید. در صورت تداخل ساختاری نصب متوقف می‌شود.
+کد گروه یک رقم، کل دو رقم و معین سه رقم است. تفصیلی شناور هنگام تعریف طرف حساب هفت‌رقمی تخصیص می‌یابد. نمونه ترکیب 1، 10، 101 و 0000001 برابر 1101010000001 است. ارتباط تفصیلی با حساب معین را در اطلاعات پایه تفصیلی تنظیم کنید.
+در مدیریت درختی حساب‌ها، حساب بدون وابستگی قابل حذف است. حساب دارای سابقه را غیرفعال کنید. زیرحساب فعال، ارجاع پیش‌فرض و اسناد غیرقطعی ممکن است مانع غیرفعال‌سازی شوند. کدینگ قدیمی به صورت خودکار تبدیل نمی‌شود.
+
+4. گردش اسناد
+سند دستی یا عملیات مالی را با شعبه، سال، دوره و تاریخ مالی ثبت کنید. عملیات مالی سند حسابداری مرتبط در وضعیت ثبت‌شده و تأییدنشده ایجاد می‌کند. فقط سند تأییدشده یا قطعی در دفاتر رسمی دیده می‌شود.
+سند باید متوازن باشد و هر ردیف فقط بدهکار یا بستانکار باشد. مدیر پس از بررسی سند حسابداری آن را تأیید و در زمان مناسب قطعی می‌کند. اصلاح سند قطعی با سند مابه‌التفاوت مرتبط انجام می‌شود.
+
+5. فاکتور و تسویه
+در فاکتور چندردیفی کالا، تعداد، قیمت، تخفیف و مالیات را وارد کنید. تخفیف کل بین ردیف‌ها توزیع می‌شود. مالیات ورودی کاربر است و نرخ قانونی خودکار تعیین نمی‌شود.
+برای دریافت یا پرداخت، طرف حساب و حساب صندوق یا بانک را انتخاب کنید. تخصیص تسویه را به فاکتور مرتبط ثبت کنید. گزارش مانده فاکتورها فقط اسناد و تسویه‌های دارای سند تأییدشده یا قطعی را لحاظ می‌کند.
+
+6. پیوست، تاریخچه و گزارش
+در جزئیات سند، پیوست PDF یا JPG و تاریخچه رویدادها را بررسی کنید. افزودن پیوست تا پیش از بسته‌شدن سال مالی ممکن است. پس از بستن سال، تغییر پیوست مجاز نیست.
+در مرکز گزارش‌ها سال، شعبه و بازه تاریخ را انتخاب کنید. تراز آزمایشی، دفاتر، صورت‌های مالی و گردش تفصیلی را بررسی کنید. نسخه چاپی HTML را می‌توان از مرورگر به PDF ذخیره کرد.
+
+7. ترجیحات و زبان
+از بالای منو فارسی یا English را انتخاب کنید. رابط فارسی راست‌به‌چپ و انگلیسی چپ‌به‌راست است. نام‌های واردشده توسط شرکت و اطلاعات اسناد ترجمه نمی‌شوند.
+در تنظیمات شخصی تم، اندازه فونت و تراکم جدول را انتخاب کنید. مهلت ویرایش پیش‌فرض ۳ روز و حداکثر ۴۵ روز است. در پیش‌نمایش تنظیمات به local-preview متصل است و اتصال به حساب واقعی هنوز برقرار نیست.
+
+8. معماری و فایل‌ها
+برنامه یک پروژه Django با ماژول accounting است. تنظیمات پیش‌نمایش در dms_preview/settings.py و مسیرها در accounting/urls.py قرار دارند. مدل‌ها در accounting/models.py و مهاجرت‌ها در accounting/migrations هستند.
+منطق ثبت و تأیید در services.py، عملیات مالی در operations.py، اصلاح در revisions.py و corrections.py، تسویه در settlements.py و گزارش‌ها در reports.py و report_center.py قرار دارند. قالب‌ها در templates و فایل‌های ظاهری در static هستند.
+
+9. نگهداری و پذیرش
+برای آزمون محلی python manage.py test accounting و python manage.py makemigrations --check --dry-run را اجرا کنید. تمرین python tools/maintenance_drill.py بازآوری SQLite و پیوست نمونه را در پوشه موقت بررسی می‌کند.
+برای PostgreSQL مقصد، پشتیبان منطقی و پیوست‌های هم‌زمان را در محیط جدا بازآوری و شمار اسناد، تراز و پیوست‌ها را مقایسه کنید. پیش از انتقال، نسخه کد و زمان پشتیبان را ثبت کنید. پذیرش VPS و تأیید حسابدار همچنان لازم است.
+
+10. تنظیم مهلت در پیش‌نمایش
+برای شناسه مرجع، فرمان python manage.py set_edit_days local-preview 5 --changed-by operator مهلت را ۵ روز می‌کند. صفر ویرایش و ابطال را غیرفعال می‌کند. مقدار از زمان اولین ثبت محاسبه می‌شود.
+این فرمان برای محیط محلی است. هویت رویدادها در پیش‌نمایش local-preview ثبت می‌شود و بهره‌برداری عملیاتی هنوز تأیید نشده است.
+
+ساختار فایل‌ها
+DMS/
+  manage.py
+  requirements.txt
+  dms_preview/
+    settings.py
+    urls.py
+    pg_test_settings.py
+  accounting/
+    models.py
+    services.py
+    operations.py
+    revisions.py
+    corrections.py
+    chart_template.py
+    chart_rules.py
+    reports.py
+    report_center.py
+    personal_settings.py
+    urls.py
+    migrations/
+    templates/accounting/
+    static/accounting/
+    management/commands/
+  tools/
+    maintenance_drill.py
+    build_manuals.py
+    render_manuals.cjs
+  docs/bilingual/
+
+روابط اصلی پایگاه داده
+database-overview.svg
+
+فهرست روابط
+Branch.company -> Company
+FiscalPeriod.year -> FiscalYear
+Account.parent -> Account [0..1]
+Detail.accounts -> Account [M:N]
+Party.detail -> Detail [0..1]
+Item.unit -> Unit
+Warehouse.branch -> Branch
+FinancialDocument.branch -> Branch
+FinancialDocument.year -> FiscalYear
+FinancialDocument.party -> Party [0..1]
+Journal.year -> FiscalYear
+Journal.period -> FiscalPeriod
+Journal.branch -> Branch
+Journal.source -> FinancialDocument [0..1]
+Journal.correction_of -> Journal [0..1]
+JournalLine.journal -> Journal
+JournalLine.account -> Account
+JournalLine.detail -> Detail [0..1]
+InvoiceLine.document -> FinancialDocument
+InvoiceLine.item -> Item
+Allocation.payment -> FinancialDocument
+Allocation.invoice -> FinancialDocument
+Attachment.year -> FiscalYear
+Attachment.supersedes -> Attachment [0..1]
+PostingDefaults.company -> Company
+PostingDefaults.receivable -> Account [0..1]
+PostingDefaults.payable -> Account [0..1]
+PostingDefaults.sales -> Account [0..1]
+PostingDefaults.purchases -> Account [0..1]
+PostingDefaults.input_tax -> Account [0..1]
+PostingDefaults.output_tax -> Account [0..1]
+PostingDefaults.expense -> Account [0..1]
+
+فرهنگ داده
+Company
+  id: BigAutoField
+  name: CharField
+  address: TextField
+
+Branch
+  id: BigAutoField
+  company: ForeignKey -> Company
+  name: CharField
+  code: CharField
+  active: BooleanField
+
+FiscalYear
+  id: BigAutoField
+  name: CharField
+  starts_on: DateField
+  ends_on: DateField
+  closed: BooleanField
+
+FiscalPeriod
+  id: BigAutoField
+  year: ForeignKey -> FiscalYear
+  name: CharField
+  starts_on: DateField
+  ends_on: DateField
+  closed: BooleanField
+
+Account
+  id: BigAutoField
+  is_treasury: BooleanField
+  category: CharField
+  code: CharField
+  name: CharField
+  level: PositiveSmallIntegerField
+  parent: ForeignKey -> Account (nullable)
+  active: BooleanField
+
+Detail
+  id: BigAutoField
+  code: CharField
+  name: CharField
+  active: BooleanField
+  accounts: ManyToManyField -> Account
+
+Party
+  id: BigAutoField
+  code: CharField
+  name: CharField
+  detail: OneToOneField -> Detail (nullable)
+  active: BooleanField
+
+Unit
+  id: BigAutoField
+  name: CharField
+
+Item
+  id: BigAutoField
+  code: CharField
+  name: CharField
+  unit: ForeignKey -> Unit
+  active: BooleanField
+
+Warehouse
+  id: BigAutoField
+  branch: ForeignKey -> Branch
+  name: CharField
+  active: BooleanField
+
+NumberCounter
+  id: BigAutoField
+  kind: CharField
+  scope: CharField
+  last_number: PositiveBigIntegerField
+
+FinancialDocument
+  id: BigAutoField
+  header_discount: DecimalField
+  kind: CharField
+  number: PositiveBigIntegerField (nullable)
+  branch: ForeignKey -> Branch
+  year: ForeignKey -> FiscalYear
+  financial_date: DateField
+  party: ForeignKey -> Party (nullable)
+  description: TextField
+  status: CharField
+  total: DecimalField
+  created_at: DateTimeField
+  registered_at: DateTimeField (nullable)
+
+Journal
+  id: BigAutoField
+  entry_kind: CharField
+  year: ForeignKey -> FiscalYear
+  period: ForeignKey -> FiscalPeriod
+  branch: ForeignKey -> Branch
+  number: PositiveBigIntegerField (nullable)
+  financial_date: DateField
+  description: TextField
+  status: CharField
+  source: ForeignKey -> FinancialDocument (nullable)
+  correction_of: ForeignKey -> Journal (nullable)
+  created_at: DateTimeField
+  registered_at: DateTimeField (nullable)
+  approved_at: DateTimeField (nullable)
+  final_at: DateTimeField (nullable)
+
+JournalLine
+  id: BigAutoField
+  journal: ForeignKey -> Journal
+  account: ForeignKey -> Account
+  detail: ForeignKey -> Detail (nullable)
+  description: TextField
+  debit: DecimalField
+  credit: DecimalField
+
+InvoiceLine
+  id: BigAutoField
+  header_discount: DecimalField
+  tax_rate: DecimalField (nullable)
+  document: ForeignKey -> FinancialDocument
+  item: ForeignKey -> Item
+  quantity: DecimalField
+  unit_price: DecimalField
+  discount: DecimalField
+  tax: DecimalField
+
+Allocation
+  id: BigAutoField
+  payment: ForeignKey -> FinancialDocument
+  invoice: ForeignKey -> FinancialDocument
+  amount: DecimalField
+
+DocumentEvent
+  id: BigAutoField
+  object_type: CharField
+  object_id: PositiveBigIntegerField
+  action: CharField
+  actor_reference: CharField
+  occurred_at: DateTimeField
+  details: JSONField
+
+Attachment
+  id: BigAutoField
+  object_type: CharField
+  object_id: PositiveBigIntegerField
+  year: ForeignKey -> FiscalYear
+  file_reference: CharField
+  original_name: CharField
+  media_type: CharField
+  created_at: DateTimeField
+  actor_reference: CharField
+  supersedes: ForeignKey -> Attachment (nullable)
+
+PostingDefaults
+  id: BigAutoField
+  company: OneToOneField -> Company
+  receivable: ForeignKey -> Account (nullable)
+  payable: ForeignKey -> Account (nullable)
+  sales: ForeignKey -> Account (nullable)
+  purchases: ForeignKey -> Account (nullable)
+  input_tax: ForeignKey -> Account (nullable)
+  output_tax: ForeignKey -> Account (nullable)
+  expense: ForeignKey -> Account (nullable)
+
+AppearancePreference
+  id: BigAutoField
+  actor_reference: CharField
+  theme: CharField
+  font_size: CharField
+  density: CharField
+
+EditingPreference
+  id: BigAutoField
+  actor_reference: CharField
+  days: PositiveSmallIntegerField

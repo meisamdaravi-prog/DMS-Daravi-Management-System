@@ -1,0 +1,287 @@
+DMS User and Technical Guide
+Phase 1 | Version 21
+
+1. Scope
+DMS is a preview financial management application for one company and multiple branches. Phase 1 covers master data, the chart of accounts, journals, purchasing, sales, receipts, payments, expenses, settlement and reports. The online shop, payroll, correspondence and full inventory modules are deferred.
+The default currency is the rial. Multi-currency is deferred. Operational identity and access are incomplete, so this preview is not ready for public deployment.
+
+2. Local start
+Prepare Python 3.12 and the packages in requirements.txt. In the project folder run python manage.py migrate, then python manage.py runserver 127.0.0.1:8000. On an empty preview database, python manage.py seed_demo creates sample data. Do not use the sample command with real data.
+Open the local address displayed in the terminal. The financial setup page shows the company, branch, fiscal year, chart and default posting account steps.
+
+3. Master data and chart
+Define the company, branches, fiscal years and periods, units, items, parties and accounts under Master data. Sample chart previews the group, general and subsidiary accounts. Confirm installation after review. Structural conflicts stop installation.
+Group codes have one digit, general codes two and subsidiary codes three. A seven-digit floating detail is assigned when a party is created. The example 1, 10, 101 and 0000001 displays as 1101010000001. Link the detail to its subsidiary account in master data.
+The chart tree allows deletion of unreferenced accounts. Use deactivation for accounts with history. Active children, default posting references and unfinalized journals can block deactivation. Legacy codes are not automatically converted.
+
+4. Journal workflow
+Register a manual journal or financial operation with branch, fiscal year, period and financial date. An operation generates a registered, unapproved journal. Only approved and finalized journals appear in official ledgers.
+A journal must balance, and each line must be either debit or credit. Review and approve the journal, then finalize it when appropriate. A finalized journal is adjusted through a linked difference journal.
+
+5. Invoices and settlement
+Enter items, quantities, prices, discounts and tax on a multi-line invoice. The header discount is distributed across lines. Tax is entered by the operator and no statutory rate is automatically selected.
+For receipts and payments, select the party and cash or bank account. Allocate the payment to an invoice. Invoice balances include only approved or finalized journals and settlements.
+
+6. Attachments and reports
+Inspect PDF or JPG attachments and the event history in document details. Attachments can be added before the fiscal year closes. Closed years do not permit attachment changes.
+In Report center select the year, branch and date range. Review trial balance, ledgers, statements and detail movement. The browser print view can be saved as PDF.
+
+7. Preferences and language
+Choose Persian or English above the menu. Persian uses right-to-left layout and English uses left-to-right layout. Company-entered names and document data remain in their original language.
+Personal settings include theme, font size and table density. The default editing window is 3 days, with a maximum of 45. Preview settings use local-preview; connection to real user accounts is incomplete.
+
+8. Architecture and files
+The application is a Django project with the accounting module. Preview settings live in dms_preview/settings.py and routes in accounting/urls.py. Models are in accounting/models.py and migrations in accounting/migrations.
+Posting and approval are in services.py, financial operations in operations.py, revisions in revisions.py and corrections.py, settlement in settlements.py and reports in reports.py and report_center.py. Templates and static files live under accounting.
+
+9. Maintenance and acceptance
+Run python manage.py test accounting and python manage.py makemigrations --check --dry-run locally. The command python tools/maintenance_drill.py checks SQLite and sample attachment restoration in a temporary directory.
+For the destination PostgreSQL environment, restore a logical backup and matching attachments in a separate environment. Compare document counts, balances and files. Record the code version and backup time before transfer. VPS acceptance and accountant sign-off remain outstanding.
+
+10. Preview editing window
+The command python manage.py set_edit_days local-preview 5 --changed-by operator sets the reference window to 5 days. Zero disables revision and voiding. The window starts at first registration.
+This command is for local preview use. Preview events use local-preview as the actor reference. Operational deployment has not been accepted.
+
+File structure
+DMS/
+  manage.py
+  requirements.txt
+  dms_preview/
+    settings.py
+    urls.py
+    pg_test_settings.py
+  accounting/
+    models.py
+    services.py
+    operations.py
+    revisions.py
+    corrections.py
+    chart_template.py
+    chart_rules.py
+    reports.py
+    report_center.py
+    personal_settings.py
+    urls.py
+    migrations/
+    templates/accounting/
+    static/accounting/
+    management/commands/
+  tools/
+    maintenance_drill.py
+    build_manuals.py
+    render_manuals.cjs
+  docs/bilingual/
+
+Core database relationships
+database-overview.svg
+
+Relationship index
+Branch.company -> Company
+FiscalPeriod.year -> FiscalYear
+Account.parent -> Account [0..1]
+Detail.accounts -> Account [M:N]
+Party.detail -> Detail [0..1]
+Item.unit -> Unit
+Warehouse.branch -> Branch
+FinancialDocument.branch -> Branch
+FinancialDocument.year -> FiscalYear
+FinancialDocument.party -> Party [0..1]
+Journal.year -> FiscalYear
+Journal.period -> FiscalPeriod
+Journal.branch -> Branch
+Journal.source -> FinancialDocument [0..1]
+Journal.correction_of -> Journal [0..1]
+JournalLine.journal -> Journal
+JournalLine.account -> Account
+JournalLine.detail -> Detail [0..1]
+InvoiceLine.document -> FinancialDocument
+InvoiceLine.item -> Item
+Allocation.payment -> FinancialDocument
+Allocation.invoice -> FinancialDocument
+Attachment.year -> FiscalYear
+Attachment.supersedes -> Attachment [0..1]
+PostingDefaults.company -> Company
+PostingDefaults.receivable -> Account [0..1]
+PostingDefaults.payable -> Account [0..1]
+PostingDefaults.sales -> Account [0..1]
+PostingDefaults.purchases -> Account [0..1]
+PostingDefaults.input_tax -> Account [0..1]
+PostingDefaults.output_tax -> Account [0..1]
+PostingDefaults.expense -> Account [0..1]
+
+Data dictionary
+Company
+  id: BigAutoField
+  name: CharField
+  address: TextField
+
+Branch
+  id: BigAutoField
+  company: ForeignKey -> Company
+  name: CharField
+  code: CharField
+  active: BooleanField
+
+FiscalYear
+  id: BigAutoField
+  name: CharField
+  starts_on: DateField
+  ends_on: DateField
+  closed: BooleanField
+
+FiscalPeriod
+  id: BigAutoField
+  year: ForeignKey -> FiscalYear
+  name: CharField
+  starts_on: DateField
+  ends_on: DateField
+  closed: BooleanField
+
+Account
+  id: BigAutoField
+  is_treasury: BooleanField
+  category: CharField
+  code: CharField
+  name: CharField
+  level: PositiveSmallIntegerField
+  parent: ForeignKey -> Account (nullable)
+  active: BooleanField
+
+Detail
+  id: BigAutoField
+  code: CharField
+  name: CharField
+  active: BooleanField
+  accounts: ManyToManyField -> Account
+
+Party
+  id: BigAutoField
+  code: CharField
+  name: CharField
+  detail: OneToOneField -> Detail (nullable)
+  active: BooleanField
+
+Unit
+  id: BigAutoField
+  name: CharField
+
+Item
+  id: BigAutoField
+  code: CharField
+  name: CharField
+  unit: ForeignKey -> Unit
+  active: BooleanField
+
+Warehouse
+  id: BigAutoField
+  branch: ForeignKey -> Branch
+  name: CharField
+  active: BooleanField
+
+NumberCounter
+  id: BigAutoField
+  kind: CharField
+  scope: CharField
+  last_number: PositiveBigIntegerField
+
+FinancialDocument
+  id: BigAutoField
+  header_discount: DecimalField
+  kind: CharField
+  number: PositiveBigIntegerField (nullable)
+  branch: ForeignKey -> Branch
+  year: ForeignKey -> FiscalYear
+  financial_date: DateField
+  party: ForeignKey -> Party (nullable)
+  description: TextField
+  status: CharField
+  total: DecimalField
+  created_at: DateTimeField
+  registered_at: DateTimeField (nullable)
+
+Journal
+  id: BigAutoField
+  entry_kind: CharField
+  year: ForeignKey -> FiscalYear
+  period: ForeignKey -> FiscalPeriod
+  branch: ForeignKey -> Branch
+  number: PositiveBigIntegerField (nullable)
+  financial_date: DateField
+  description: TextField
+  status: CharField
+  source: ForeignKey -> FinancialDocument (nullable)
+  correction_of: ForeignKey -> Journal (nullable)
+  created_at: DateTimeField
+  registered_at: DateTimeField (nullable)
+  approved_at: DateTimeField (nullable)
+  final_at: DateTimeField (nullable)
+
+JournalLine
+  id: BigAutoField
+  journal: ForeignKey -> Journal
+  account: ForeignKey -> Account
+  detail: ForeignKey -> Detail (nullable)
+  description: TextField
+  debit: DecimalField
+  credit: DecimalField
+
+InvoiceLine
+  id: BigAutoField
+  header_discount: DecimalField
+  tax_rate: DecimalField (nullable)
+  document: ForeignKey -> FinancialDocument
+  item: ForeignKey -> Item
+  quantity: DecimalField
+  unit_price: DecimalField
+  discount: DecimalField
+  tax: DecimalField
+
+Allocation
+  id: BigAutoField
+  payment: ForeignKey -> FinancialDocument
+  invoice: ForeignKey -> FinancialDocument
+  amount: DecimalField
+
+DocumentEvent
+  id: BigAutoField
+  object_type: CharField
+  object_id: PositiveBigIntegerField
+  action: CharField
+  actor_reference: CharField
+  occurred_at: DateTimeField
+  details: JSONField
+
+Attachment
+  id: BigAutoField
+  object_type: CharField
+  object_id: PositiveBigIntegerField
+  year: ForeignKey -> FiscalYear
+  file_reference: CharField
+  original_name: CharField
+  media_type: CharField
+  created_at: DateTimeField
+  actor_reference: CharField
+  supersedes: ForeignKey -> Attachment (nullable)
+
+PostingDefaults
+  id: BigAutoField
+  company: OneToOneField -> Company
+  receivable: ForeignKey -> Account (nullable)
+  payable: ForeignKey -> Account (nullable)
+  sales: ForeignKey -> Account (nullable)
+  purchases: ForeignKey -> Account (nullable)
+  input_tax: ForeignKey -> Account (nullable)
+  output_tax: ForeignKey -> Account (nullable)
+  expense: ForeignKey -> Account (nullable)
+
+AppearancePreference
+  id: BigAutoField
+  actor_reference: CharField
+  theme: CharField
+  font_size: CharField
+  density: CharField
+
+EditingPreference
+  id: BigAutoField
+  actor_reference: CharField
+  days: PositiveSmallIntegerField
