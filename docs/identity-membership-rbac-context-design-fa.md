@@ -611,6 +611,7 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 | گزارش | `report.company_aggregate` | company | فقط گزارش تجمیعی؛ direct_grant_allowed=true و is_assignable=false |
 | پیوست | `attachment.view` | branch | مشاهده/دانلود پیوست سند مجاز همان شعبه |
 | پیوست | `attachment.upload` | branch | بارگذاری پیوست برای سند مجاز همان شعبه |
+| شعبه | `branch.manage` | company | ایجاد/ویرایش/غیرفعال‌سازی شعبه‌های شرکت |
 | اطلاعات پایه | `master.view` | company | مشاهده کاتالوگ مشترک در سطح شرکت |
 | اطلاعات پایه | `master.branch.view` | branch | مشاهده کاتالوگ مشترک از context شعبه |
 | اطلاعات پایه | `master.branch.create` | branch | ایجاد داده پایه مشترک از context شعبه؛ اثر در کل شرکت |
@@ -695,7 +696,8 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 | `master.branch.view` | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `master.branch.create` | — | — | ✓ | — | — | — |
 | `master.branch.edit` | — | — | ✓ | — | — | — |
-| `master.deactivate` | — | — | — | — | — | — |
+| `branch.manage` | ✓ | — | — | — | — | — |
+| `master.deactivate` | ✓ | — | — | — | — | — |
 | `fiscal_period.view` | ✓ | — | — | — | — | — |
 | `fiscal_period.branch.view` | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `fiscal_period.close` | — | — | — | — | — | — |
