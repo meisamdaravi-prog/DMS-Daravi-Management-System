@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.core.management import call_command
 
-from accounting.models import Branch, Company, FinancialDocument, FiscalPeriod, FiscalYear, Item, Unit
+from accounting.models import Branch, Company, Account, DocumentEvent, FinancialDocument, FiscalPeriod, FiscalYear, Item, PostingDefaults, Unit
 from identity.access_models import (
     BranchMembership,
     CompanyMembership,
@@ -103,3 +103,28 @@ class SensitiveRoutePermissionTests(TestCase):
         self.assertEqual(self.client.get(f"/close/period/{self.period.pk}/").status_code, 403)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(f"/close/period/{self.period.pk}/").status_code, 200)
+
+    def test_company_admin_can_create_posting_defaults_with_company_and_audit(self):
+        accounts = [
+            Account.objects.create(
+                code=f"POST-ROUTE-{index}", name=f"Posting Route {index}",
+                level=3, category="asset",
+            )
+            for index in range(1, 8)
+        ]
+        payload = {
+            field: account.pk
+            for field, account in zip(
+                ("receivable", "payable", "sales", "purchases", "input_tax", "output_tax", "expense"),
+                accounts,
+            )
+        }
+        self.client.force_login(self.admin)
+        response = self.client.post("/posting-settings/", payload)
+        self.assertEqual(response.status_code, 302)
+        defaults = PostingDefaults.objects.get(company=self.company)
+        self.assertEqual(defaults.receivable_id, accounts[0].pk)
+        event = DocumentEvent.objects.get(
+            object_type="posting_defaults", object_id=defaults.pk, action="created"
+        )
+        self.assertEqual(event.actor_reference, f"user:{self.admin.pk}")
