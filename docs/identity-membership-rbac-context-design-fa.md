@@ -144,9 +144,11 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 |---|---|
 | code | شناسه یکتا مانند `invoice.sales.create` |
 | name | عنوان نمایشی |
-| scope | company / branch / personal |
+| scope | platform / company / branch / personal |
 | description | توضیح دقیق اثر مجوز |
 | is_assignable | آیا در نقش سفارشی قابل انتخاب است؟ |
+| direct_grant_only | آیا فقط از مسیر CompanyPermissionGrant قابل اعطا است؟ |
+| is_delegable | آیا دارنده مجوز Platform می‌تواند آن را تفویض کند؟ |
 | is_active | فعال بودن در نسخه جاری کاتالوگ |
 
 قواعد:
@@ -517,6 +519,14 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 6. کاربر هدف با username نرمال‌شده مشخص شود. اگر User از قبل وجود دارد، فرمان به‌صورت پیش‌فرض متوقف می‌شود؛ اتصال حساب موجود فقط با مسیر جداگانه و تأیید مالکیت هویت مجاز است و در Bootstrap خودکار انجام نمی‌شود.
 7. username معتبر، یکتا و غیرقابل‌ابهام باشد؛ داده تماس تأییدنشده به‌عنوان اثبات مالکیت پذیرفته نمی‌شود.
 
+### 15.2.1 قرارداد دیتابیس Singleton و BootstrapRecord
+
+- `CompanySingleton` یک جدول تک‌ردیفی با کلید ثابت (مثلاً `id=1` با CheckConstraint) و فیلد OneToOne به Company است. ساخت ردیف دوم در خود دیتابیس ناممکن است.
+- پیش از ایجاد این رابطه، migration اجرایی تعداد Companyهای موجود را بررسی می‌کند؛ اگر تعداد دقیقاً یک نیست، migration باید fail و داده‌ها را دست‌نخورده باقی بگذارد.
+- `BootstrapRecord.company` رابطه OneToOne به Company است؛ `user` نیز OneToOne به User است تا یک کاربر/شرکت دو بار bootstrap نشود.
+- فیلدهای حداقلی BootstrapRecord: company، user، initiated_by (مدیر ارشد)، created_at، catalog_version و execution_id یکتا. هیچ رمز، token یا secret ذخیره نمی‌شود.
+- رکورد Bootstrap فقط در همان تراکنش موفق ایجاد می‌شود؛ وضعیت نیمه‌کاره با transaction rollback ممکن نیست. وجود داده قدیمی ناسازگار، به‌جای repair خودکار، موجب توقف fail-closed می‌شود.
+
 ### 15.3 توالی تراکنشی
 
 تمام تغییرات داده‌ای در یک تراکنش اتمیک انجام می‌شوند:
@@ -524,13 +534,13 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 1. قفل‌گذاری روی رکورد ثابت `CompanySingleton` با کلید ثابت 1 و سپس قفل رکورد Company متصل به آن؛ قید CHECK روی کلید ثابت و OneToOne به Company مانع ساخت singleton دوم می‌شود. قفل باید مانع دو اجرای هم‌زمان باشد.
 2. `BootstrapRecord.company` باید OneToOne باشد و رکورد Bootstrap، عضویت و انتساب نقش فقط در همان تراکنش ایجاد شوند؛ قید یکتای دیتابیس آخرین سد اجرای هم‌زمان/تکراری است.
 3. بازبینی مجدد همه پیش‌شرط‌ها درون همان تراکنش.
-3. دریافت و اعتبارسنجی رمز اولیه به‌صورت تعاملی و امن؛ ذخیره فقط hash استاندارد Django.
-4. ایجاد User فعال با `force_password_change=True`، بدون staff/superuser.
-5. ایجاد CompanyMembership فعال.
-6. ایجاد RoleAssignment واحد به نقش سیستمی `company_admin` در scope شرکت؛ هیچ BranchMembership یا نقش شعبه‌ای خودکار ساخته نمی‌شود.
-7. ثبت BootstrapRecord شامل Company، User، مدیر ارشد actor، زمان، نسخه کاتالوگ مجوز و شناسه اجرای یکتا؛ secret/password/token در آن ثبت نمی‌شود.
-8. ثبت AuditEvent متناظر برای bootstrap و انتساب نقش.
-9. commit فقط در صورت موفقیت تمام مراحل؛ هر خطا rollback کامل.
+4. دریافت و اعتبارسنجی رمز اولیه به‌صورت تعاملی و امن؛ ذخیره فقط hash استاندارد Django.
+5. ایجاد User فعال با `force_password_change=True`، بدون staff/superuser.
+6. ایجاد CompanyMembership فعال.
+7. ایجاد RoleAssignment واحد به نقش سیستمی `company_admin` در scope شرکت؛ هیچ BranchMembership یا نقش شعبه‌ای خودکار ساخته نمی‌شود.
+8. ثبت BootstrapRecord شامل Company، User، مدیر ارشد actor، زمان، نسخه کاتالوگ مجوز و شناسه اجرای یکتا؛ secret/password/token در آن ثبت نمی‌شود.
+9. ثبت AuditEvent متناظر برای bootstrap و انتساب نقش.
+10. commit فقط در صورت موفقیت تمام مراحل؛ هر خطا rollback کامل.
 
 اگر موتور DB قفل‌گذاری مناسب را پشتیبانی نکند، استفاده از قید یکتای DB برای singleton و مدیریت IntegrityError الزامی است؛ صرفاً چک application-level کافی نیست.
 
@@ -554,7 +564,7 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 - رمز، token، اطلاعات احراز هویت یا داده حساس را log کند.
 
 تست‌های لازم:
-- صفر Company، دو Company، Company غیرفعال یا نامعتبر: توقف بدون نوشتن.
+- صفر Company، دو Company، Company نامعتبر یا وجود بیش از یک رکورد Company: توقف بدون نوشتن؛ مدل فعلی Company فیلد active ندارد.
 - اجرای دوم و اجرای هم‌زمان: دقیقاً یک Bootstrap موفق.
 - وجود User با username هدف، مدیر قبلی یا BootstrapRecord نیمه‌کاره: توقف امن.
 - شکست در هر مرحله میانی: rollback کامل User، Membership، Assignment و Audit.
