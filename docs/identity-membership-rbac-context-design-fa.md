@@ -1,6 +1,6 @@
 # طراحی هویت، عضویت، نقش و Active Context در DMS Phase 1
 
-وضعیت: **طراحی تکمیلی Bootstrap و ماتریس نقش‌های پایه؛ پیشنهاد نهایی برای تصویب مالک محصول و مبنای پیاده‌سازی. هنوز کد اجرایی یا Migration نیست.**
+وضعیت: **تصویب معماری ماتریس نقش‌های پایه و Bootstrap مدیر شرکت در محدوده تصمیم‌های ثبت‌شده مالک محصول؛ مبنای PR اجرایی مستقل. این سند به‌تنهایی مجوز Merge، استقرار یا Migration روی Production نیست.**
 
 مبنای بررسی: شاخه `main` در commit `1e6344dcb9980a23e1b76eb8f0a2e99cdca2fc4ee0940643a4229365b6c2af0e` و تصمیم‌های مصوب مالک محصول تا 2026-12-31.
 
@@ -51,7 +51,7 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 
 مدیر ارشد سامانه در لایه Platform و بالاتر از Company قرار دارد؛ این اختیار با `company_admin` یک شرکت تفاوت دارد و از عضویت شرکت/شعبه حاصل نمی‌شود.
 
-- کاتالوگ مستقل Platform شامل `platform.company_admin.bootstrap`، `platform.company_admin.manage`، `platform.aggregate_report.grant`، `platform.security_policy.manage` و `platform.account_recovery.delegate` است.
+- کاتالوگ مستقل Platform شامل `platform.company_admin.bootstrap`، `platform.company_admin.manage`، `platform.aggregate_report.grant`، `platform.security_policy.manage`، `platform.mfa.account.manage`، `platform.account_recovery.manage` و `platform.account_recovery.delegate` است. هرکدام مجوز مستقل، قابل لغو و ممیزی‌شده‌اند؛ `platform.account_recovery.delegate` فقط اجازه تفویض مجوزهای بازیابی را می‌دهد و به‌تنهایی عملیات بازیابی حساب نیست.
 - انتساب این اختیارات باید صریح، قابل لغو و ممیزی‌شده باشد. `is_staff` و `is_superuser` جایگزین آن نیستند.
 - مدیر ارشد می‌تواند نخستین `company_admin` را تعریف کند؛ هیچ شخص از پیش‌تعیین‌شده یا الزام محصولی برای هویت ثابت مدیر شرکت وجود ندارد.
 - مدیر ارشد می‌تواند اختیارهای محدود مدیریت سیاست امنیتی و بازیابی حساب را به کاربران منتخب تفویض کند.
@@ -215,9 +215,29 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 - تغییر نقش/انتساب باید AuditEvent داشته باشد.
 - نقش به‌صورت ضمنی از عضویت یا عنوان BranchManager نتیجه نمی‌شود.
 
+
+### 3.8 مجوزهای مستقیم Platform و Company
+
+مجوزهای Platform از Roleهای شرکت/شعبه مستقل‌اند و فقط از طریق انتساب صریح Platform معتبر می‌شوند:
+
+- `PlatformPermissionGrant`: شامل User، Permission با scope=platform، صادرکننده، زمان صدور، لغوکننده و زمان لغو. یکتایی انتساب فعال برای هر (user, permission) در دیتابیس enforce می‌شود.
+- `PlatformDelegation`: ثبت می‌کند کدام مدیر ارشد کدام مجوز Platform قابل‌تفویض را به کدام User، تا چه زمان و در چه محدوده‌ای واگذار کرده است. واگذاری نمی‌تواند مجوزی بیش از اختیارات قابل‌تفویض صادرکننده ایجاد کند؛ self-grant و تفویض زنجیره‌ای ممنوع است مگر صریحاً در کاتالوگ مجاز شده باشد.
+- مجوزهای امنیتی قابل تفویض فقط همان کدهای صریحی هستند که در کاتالوگ به‌عنوان delegable علامت‌گذاری شده‌اند؛ مدیر شرکت و مدیر شعبه هیچ اختیار Platform ضمنی ندارند.
+
+مجوز مستقیم گزارش تجمیعی حسابداران نیز از Role مستقل است:
+
+- `CompanyPermissionGrant`: شامل CompanyMembership، Permission با scope=company و direct_grant_only، صادرکننده Platform مجاز، زمان صدور و اطلاعات لغو.
+- در نسخه اول فقط `report.company_aggregate` از این مسیر grant مستقیم می‌گیرد؛ گیرنده باید CompanyMembership فعال داشته باشد.
+- grant به یک شرکت محدود است، قابل لغو و AuditEvent آن شامل actor، target، scope، before/after و correlation id است.
+- این grant فقط سرویس گزارش تجمیعی را مجاز می‌کند و هرگز وارد QuerySet عمومی اسناد یا ActiveContext شعبه‌ای نمی‌شود.
+
+### 3.9 ریشه اعتماد Platform
+
+اولین مدیر ارشد سامانه با یک فرایند جدا از Bootstrap مدیر شرکت ایجاد می‌شود: اپراتور مورد اعتماد استقرار، از shell/محیط مدیریتی غیرعمومی، یک User موجود و هویت تأییدشده را صریحاً انتخاب می‌کند و فرمان اختصاصی Platform را با تأیید تعاملی اجرا می‌کند. فرمان فقط PlatformPermissionGrantهای مجاز را ایجاد و AuditEvent ثبت می‌کند؛ هیچ endpoint عمومی، seed ثابت، رمز پیش‌فرض یا اتکا به `is_staff`/`is_superuser` وجود ندارد. این عملیات فقط یک‌بار و fail-closed است و جایگزینی/افزودن مدیر ارشد بعدی نیازمند مجوز Platform و audit مستقل خواهد بود.
+
 ## 4. نقش‌های پایه و تصمیم‌های مصوب
 
-نام‌های زیر baseline پیشنهادی‌اند و grant دقیق هر کدام تا تصویب ماتریس نهایی باز می‌ماند:
+نام‌های زیر و grants دقیق مندرج در بخش 17، ماتریس مصوب فاز اول هستند؛ تغییر آن‌ها فقط با تصمیم مالک محصول و تغییر نسخه‌بندی‌شده انجام می‌شود:
 
 - `company_admin`
 - `branch_manager`
@@ -375,7 +395,7 @@ revise_operation(context=context, document_id=..., ...)
 
 ## 10. Permission catalog اولیه
 
-این فهرست، دسته‌بندی پیشنهادی برای پیاده‌سازی است و به‌تنهایی تصویب grants نقش‌ها محسوب نمی‌شود:
+این فهرست کاتالوگ canonical فاز اول است؛ grants نقش‌ها مطابق ماتریس مصوب بخش 17 و مجوزهای Platform مطابق بخش 3.1 هستند:
 
 - عمومی: `dashboard.view`
 - فاکتور: `invoice.sales.view/create/edit/void`, `invoice.purchase.view/create/edit/void`
@@ -387,8 +407,9 @@ revise_operation(context=context, document_id=..., ...)
 - اطلاعات پایه: `master.view/create/edit/deactivate`
 - دوره مالی: `fiscal_period.view/close/reopen`
 - تنظیمات: `settings.view/manage`
-- عضویت: `membership.invite/revoke`
+- عضویت: `membership.view/invite/revoke`
 - نقش: `role.view/create/edit/deactivate/assign`
+- Platform: `platform.company_admin.bootstrap/manage`, `platform.aggregate_report.grant`, `platform.security_policy.manage`, `platform.mfa.account.manage`, `platform.account_recovery.manage/delegate`
 
 مجوزهای مستقل حساس ممکن است لازم باشند؛ از جمله `role.assign.system`، مدیریت تنظیمات امنیتی و مشاهده جزئیات بین‌شعبه‌ای. هیچ‌کدام نباید ضمنی اعطا شوند.
 
@@ -397,15 +418,16 @@ revise_operation(context=context, document_id=..., ...)
 هیچ Migration در این سند اجرا یا ساخته نشده است. ترتیب پیشنهادی برای PRهای اجرایی:
 
 1. **Preflight:** بررسی Companyهای موجود، Branchهای یتیم/ناسازگار، Userهای فعال، شناسه‌های تکراری، و وضعیت واقعی migrationها؛ بدون نوشتن داده.
-2. **Identity schema:** ایجاد CompanyMembership و BranchMembership و Invitation؛ بدون تغییر AUTH_USER_MODEL.
-3. **RBAC catalog:** ایجاد Permission، Role، RolePermission و RoleAssignment؛ seed نسخه‌بندی‌شده Permissionها.
-4. **Data backfill:** فقط پس از تعیین سیاست صریح برای کاربران/عضویت‌های موجود؛ هیچ کاربر یا نقش پیش‌فرضی بدون تصمیم مالک محصول ساخته نشود.
-5. **Context resolver:** انتخاب شعبه امن و ActiveContext، همراه تست مستقل.
-6. **Query scope:** انتقال مسیرهای list/detail/search/report/export/print/attachment/event به QuerySetهای محدودشده.
-7. **Service enforcement:** اجباری‌کردن context و Permission در سرویس‌های مالی.
-8. **HTTP enforcement:** ورود/خروج، middleware/decoratorهای مرکزی، پاسخ 401/403 و CSRF.
-9. **Role grants:** seed نقش‌های پایه و grants فقط پس از تصویب ماتریس دقیق.
-10. **Cutover:** تنها بعد از تست‌های امنیتی و مالی کامل؛ هیچ fallback عمومی یا حالت permissive باقی نماند.
+2. **Platform root of trust:** ایجاد مدل‌های PlatformPermissionGrant و PlatformDelegation و فرمان bootstrap اولیه مدیر ارشد؛ اجرای آن فقط توسط اپراتور مورد اعتماد استقرار، از محیط مدیریتی غیرعمومی و با انتخاب صریح User موجود، تأیید تعاملی و AuditEvent ممکن است. هیچ مدیر ارشد پیش‌فرض یا هویت ثابت seed نمی‌شود.
+3. **Identity schema:** ایجاد CompanySingleton، BootstrapRecord، CompanyMembership و BranchMembership و Invitation؛ بدون تغییر AUTH_USER_MODEL.
+4. **RBAC catalog:** ایجاد Permission، Role، RolePermission، RoleAssignment، PlatformPermissionGrant، PlatformDelegation و CompanyPermissionGrant؛ seed نسخه‌بندی‌شده و idempotent کاتالوگ مجوزها.
+5. **Data backfill:** فقط پس از تعیین سیاست صریح برای کاربران/عضویت‌های موجود؛ هیچ کاربر یا نقش پیش‌فرضی بدون تصمیم مالک محصول ساخته نشود.
+6. **Context resolver:** انتخاب شعبه امن و ActiveContext، همراه تست مستقل.
+7. **Query scope:** انتقال مسیرهای list/detail/search/report/export/print/attachment/event به QuerySetهای محدودشده.
+8. **Service enforcement:** اجباری‌کردن context و Permission در سرویس‌های مالی.
+9. **HTTP enforcement:** ورود/خروج، middleware/decoratorهای مرکزی، پاسخ 401/403 و CSRF.
+10. **Role grants:** seed نقش‌های پایه و grants مصوب بخش 17؛ `report.company_aggregate` برای حسابداران فقط با CompanyPermissionGrant مستقل.
+11. **Cutover:** تنها بعد از تست‌های امنیتی و مالی کامل؛ هیچ fallback عمومی یا حالت permissive باقی نماند.
 
 در طول rollout نباید یک حالت موقت ایجاد شود که برای سازگاری با تست‌های قدیمی، endpointهای مالی بدون context/Permission باز بمانند. تست‌های ناشناس فعلی باید بازنویسی شوند.
 
@@ -450,12 +472,12 @@ revise_operation(context=context, document_id=..., ...)
 
 مواردی که همچنان نیازمند تصمیم مستقل مالک محصول‌اند:
 
-1. هویت شخص حقیقی نخستین مدیر شرکت و کانال احراز هویت/تحویل امن اطلاعات اولیه؛ این سند شخص یا اطلاعات تماس را حدس نمی‌زند.
-2. فهرست حسابداران منتخب مجاز به `report.company_aggregate` و شخص/فرایند تأییدکننده این فهرست.
-3. سیاست MFA/OTP اجباری و بازیابی حساب؛ تا تصویب، Bootstrap باید به‌صورت fail-closed و با الزام تغییر رمز اولیه انجام شود.
-4. اینکه مدیر شرکت علاوه بر گزارش تجمیعی، در آینده به جزئیات اسناد شعب دیگر نیاز دارد یا خیر؛ تا تصویب، دسترسی جزئی cross-branch ممنوع است.
-5. سیاست شماره‌گذاری اسناد و تسویه بین‌شعبه‌ای طبق موارد باز محصول؛ این ماتریس آن‌ها را تغییر نمی‌دهد.
-6. انتخاب نهایی اینکه ایجاد Company در فرایند نصب انجام شود یا از قبل توسط فرایند استقرار فراهم شده باشد؛ فرمان Bootstrap در هر دو حالت وجود دقیقاً یک Company فعال را پیش‌شرط می‌گیرد.
+1. هویت شخص نخستین مدیر شرکت و روش تحویل امن اطلاعات ورود را مدیر ارشد سامانه تعیین می‌کند؛ هیچ هویت یا کانال ثابتی از طرف محصول تحمیل نمی‌شود. این تصمیم قطعی است.
+2. مدیر ارشد سامانه حسابداران منتخب مجاز به `report.company_aggregate` را تعیین و grant مستقیم و ممیزی‌شده را صادر/لغو می‌کند. این تصمیم قطعی است.
+3. سیاست MFA/OTP و بازیابی حساب در اختیار مدیر ارشد سامانه است؛ او می‌تواند مجوزهای مشخص و محدود را به کاربران منتخب تفویض کند. این تصمیم قطعی است.
+4. دسترسی جزئی cross-branch برای مدیر شرکت یا حسابدار منتخب تصویب نشده و ممنوع می‌ماند؛ `report.company_aggregate` فقط خروجی تجمیعی کنترل‌شده را مجاز می‌کند.
+5. سیاست شماره‌گذاری اسناد و تسویه بین‌شعبه‌ای طبق موارد باز محصول باقی می‌ماند؛ ماتریس Identity/RBAC آن‌ها را تغییر نمی‌دهد.
+6. فرایند ایجاد Company از Bootstrap مدیر شرکت جداست. Bootstrap مدیر شرکت دقیقاً یک رکورد Company موجود را پیش‌شرط می‌گیرد و Company یا Branch ایجاد/ادغام/حذف نمی‌کند.
 
 ## 14. محدوده این سند و وضعیت اجرا
 
@@ -489,7 +511,7 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 
 1. محیط اجرایی صریحاً مشخص و قابل تشخیص باشد؛ اجرای ناخواسته در محیط اشتباه ممنوع. در Production، اجرای فرمان باید با تأیید تعاملی نام محیط/DB و `--confirm` صریح انجام شود؛ مقدار secret یا password در آرگومان نباشد.
 2. migrationهای لازم برای CompanyMembership، Role، Permission، RoleAssignment و BootstrapRecord اعمال شده باشند؛ فرمان خودش migration اجرا نمی‌کند.
-3. دقیقاً یک Company فعال و معتبر وجود داشته باشد. صفر یا بیش از یک Company باعث توقف می‌شود؛ فرمان Company نمی‌سازد و Companyها را ادغام/حذف نمی‌کند.
+3. دقیقاً یک رکورد Company موجود باشد. مدل فعلی `Company` فیلد `is_active` ندارد؛ بنابراین فرمان نباید وضعیت فعال فرضی را بررسی کند. صفر یا بیش از یک رکورد Company باعث توقف می‌شود؛ فرمان Company نمی‌سازد و Companyها را ادغام/حذف نمی‌کند. یکتایی تک‌شرکتی با مدل singleton و قید دیتابیس در Migration اجرایی enforce می‌شود.
 4. کاتالوگ Permission و نقش سیستمی `company_admin` با نسخه مورد انتظار seed شده باشند و نقش قابل‌تغییر توسط فرمان نباشد.
 5. هیچ BootstrapRecord تکمیل‌شده و هیچ CompanyMembership/RoleAssignment فعال با نقش `company_admin` برای آن Company وجود نداشته باشد. وجود مورد مبهم/نیمه‌کاره نیز توقف و بررسی دستی می‌خواهد؛ فرمان رکوردهای قبلی را تصاحب یا پاک‌سازی نمی‌کند.
 6. کاربر هدف با username نرمال‌شده مشخص شود. اگر User از قبل وجود دارد، فرمان به‌صورت پیش‌فرض متوقف می‌شود؛ اتصال حساب موجود فقط با مسیر جداگانه و تأیید مالکیت هویت مجاز است و در Bootstrap خودکار انجام نمی‌شود.
@@ -499,8 +521,9 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 
 تمام تغییرات داده‌ای در یک تراکنش اتمیک انجام می‌شوند:
 
-1. قفل‌گذاری روی رکورد singleton وضعیت Bootstrap (یا سازوکار معادل DB با تضمین رقابت‌پذیری)؛ قفل باید مانع دو اجرای هم‌زمان شود.
-2. بازبینی مجدد همه پیش‌شرط‌ها درون همان تراکنش.
+1. قفل‌گذاری روی رکورد ثابت `CompanySingleton` با کلید ثابت 1 و سپس قفل رکورد Company متصل به آن؛ قید CHECK روی کلید ثابت و OneToOne به Company مانع ساخت singleton دوم می‌شود. قفل باید مانع دو اجرای هم‌زمان باشد.
+2. `BootstrapRecord.company` باید OneToOne باشد و رکورد Bootstrap، عضویت و انتساب نقش فقط در همان تراکنش ایجاد شوند؛ قید یکتای دیتابیس آخرین سد اجرای هم‌زمان/تکراری است.
+3. بازبینی مجدد همه پیش‌شرط‌ها درون همان تراکنش.
 3. دریافت و اعتبارسنجی رمز اولیه به‌صورت تعاملی و امن؛ ذخیره فقط hash استاندارد Django.
 4. ایجاد User فعال با `force_password_change=True`، بدون staff/superuser.
 5. ایجاد CompanyMembership فعال.
