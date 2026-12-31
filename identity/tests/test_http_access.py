@@ -424,6 +424,9 @@ class IdentityHttpBoundaryTests(TestCase):
                 attachment=Attachment.objects.get(object_type="sale",object_id=own_invoice.pk)
                 self.assertTrue(Path(private_root, attachment.file_reference).is_file())
                 self.assertFalse(Path(media_root, attachment.file_reference).exists())
+                download = self.client.get(f"/attachments/{attachment.pk}/")
+                self.assertEqual(download.status_code, 200)
+                self.assertEqual(b"".join(download.streaming_content), b"%PDF-1.4 audit")
         self.assertEqual(response.status_code,302)
         event=DocumentEvent.objects.get(object_type="sale",object_id=own_invoice.pk,action="attachment_added")
         expected=f"user:{self.accountant.pk}"
