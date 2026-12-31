@@ -22,7 +22,7 @@ def add_attachment(*, object_type, object_id, upload, actor, supersedes=None):
         raise ValueError(tr_lazy("فقط PDF و JPG پذیرفته می‌شود"))
     if supersedes and (supersedes.object_type != object_type or supersedes.object_id != object_id):
         raise ValueError(tr_lazy("نسخه قبلی متعلق به این سند نیست"))
-    reference = default_storage.save(f"documents/{year.pk}/{uuid4().hex}{suffix}", upload)
+    reference = private_file_storage().save(f"documents/{year.pk}/{uuid4().hex}{suffix}", upload)
     attachment = Attachment.objects.create(object_type=object_type, object_id=object_id,
         year=year, file_reference=reference, original_name=Path(upload.name).name,
         media_type="application/pdf" if suffix == ".pdf" else "image/jpeg",
