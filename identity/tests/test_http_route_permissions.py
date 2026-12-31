@@ -117,6 +117,13 @@ class SensitiveRoutePermissionTests(TestCase):
         printed = self.client.get("/report-center/print/" + query)
         self.assertEqual(printed.status_code, 400)
 
+    def test_fiscal_year_close_is_company_admin_only(self):
+        self.client.force_login(self.accountant)
+        self._select_branch()
+        self.assertEqual(self.client.get(f"/close/year/{self.year.pk}/").status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(f"/close/year/{self.year.pk}/").status_code, 200)
+
     def test_company_admin_can_create_posting_defaults_with_company_and_audit(self):
         accounts = [
             Account.objects.create(
