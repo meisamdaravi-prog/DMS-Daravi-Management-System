@@ -34,7 +34,7 @@ class ClosingTests(TestCase):
         from datetime import timedelta
         from .balances import balance_rows
         opening=register_opening(year=self.year,period=self.period,branch=self.branch,lines=self.lines,actor="test")
-        transition_journal(opening.pk,"approved","test")
+        transition_journal(opening.pk,"approved","approver")
         movement=register_journal(year=self.year,period=self.period,branch=self.branch,
             date=self.year.starts_on+timedelta(days=10),lines=self.lines,actor="test")
         transition_journal(movement.pk,"approved","test")
