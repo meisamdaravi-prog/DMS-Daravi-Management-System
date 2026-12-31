@@ -1,8 +1,6 @@
-"""Shared Django settings. Select an environment-specific module explicitly."""
+"""Shared Django settings for DMS Phase 1."""
 import os
 from pathlib import Path
-
-from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -18,7 +16,7 @@ def env_list(name, default=""):
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
-SECRET_KEY = os.environ.get("DMS_SECRET_KEY", "").strip()
+SECRET_KEY = ""
 DEBUG = False
 ALLOWED_HOSTS = []
 
@@ -76,7 +74,7 @@ MIDDLEWARE = [
 ]
 
 LANGUAGE_CODE = "fa"
-LANGUAGES = [("fa", "فارسی"), ("en", "English")]
+LANGUAGES = [( "fa", "فارسی"), ("en", "English")]
 USE_I18N = True
 TIME_ZONE = "Asia/Tehran"
 USE_TZ = True
@@ -98,6 +96,6 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
 
-# No implicit proxy trust. Production enables this only for a known trusted reverse proxy.
+# Enable only behind a trusted proxy that overwrites this header.
 if env_bool("DMS_TRUST_X_FORWARDED_PROTO", False):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

@@ -1,4 +1,4 @@
-"""Local development settings; never use this module in production."""
+"""Local development settings; never use in production."""
 import os
 from .base import *
 
@@ -9,8 +9,6 @@ SECRET_KEY = os.environ.get(
 ).strip()
 ALLOWED_HOSTS = env_list("DMS_ALLOWED_HOSTS", "127.0.0.1,localhost,testserver")
 
-# SQLite is deliberately local-only. Set DMS_DEV_DATABASE_URL only if a local
-# PostgreSQL development database is intentionally required (not configured here).
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

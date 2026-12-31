@@ -2,7 +2,7 @@
 from .base import *
 
 DEBUG = False
-SECRET_KEY = "dms-test-only-key-not-for-any-deployment"
+SECRET_KEY = "dms-test-only-key-not-for-deployment"
 ALLOWED_HOSTS = ["testserver", "localhost", "127.0.0.1"]
 
 DATABASES = {
