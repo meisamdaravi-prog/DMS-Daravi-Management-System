@@ -83,6 +83,6 @@ jobs:
       - name: Generate and inspect identity migration
         run: |
           python manage.py makemigrations identity --settings=dms_preview.pg_test_settings
-          cat identity/migrations/0002_*.py
+          cat identity/migrations/000*.py
       - name: PostgreSQL sandbox suite
         run: python manage.py test --settings=dms_preview.pg_test_settings --verbosity=2
