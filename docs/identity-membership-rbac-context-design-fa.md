@@ -51,7 +51,7 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 
 مدیر ارشد سامانه در لایه Platform و بالاتر از Company قرار دارد؛ این اختیار با `company_admin` یک شرکت تفاوت دارد و از عضویت شرکت/شعبه حاصل نمی‌شود.
 
-- کاتالوگ مستقل Platform شامل `platform.company_admin.bootstrap`، `platform.company_admin.manage`، `platform.aggregate_report.grant`، `platform.security_policy.manage`، `platform.mfa.account.manage`، `platform.account_recovery.manage` و `platform.account_recovery.delegate` است. هرکدام مجوز مستقل، قابل لغو و ممیزی‌شده‌اند؛ `platform.account_recovery.delegate` فقط اجازه تفویض مجوزهای بازیابی را می‌دهد و به‌تنهایی عملیات بازیابی حساب نیست.
+- کاتالوگ مستقل Platform شامل `platform.permission.delegate`، `platform.company_admin.bootstrap`، `platform.company_admin.manage`، `platform.aggregate_report.grant`، `platform.security_policy.manage`، `platform.mfa.account.manage`، `platform.account_recovery.manage` و `platform.account_recovery.delegate` است. هرکدام مجوز مستقل، قابل لغو و ممیزی‌شده‌اند؛ `platform.account_recovery.delegate` فقط اجازه تفویض مجوزهای بازیابی را می‌دهد و به‌تنهایی عملیات بازیابی حساب نیست.
 - انتساب این اختیارات باید صریح، قابل لغو و ممیزی‌شده باشد. `is_staff` و `is_superuser` جایگزین آن نیستند.
 - مدیر ارشد می‌تواند نخستین `company_admin` را تعریف کند؛ هیچ شخص از پیش‌تعیین‌شده یا الزام محصولی برای هویت ثابت مدیر شرکت وجود ندارد.
 - مدیر ارشد می‌تواند اختیارهای محدود مدیریت سیاست امنیتی و بازیابی حساب را به کاربران منتخب تفویض کند.
@@ -223,7 +223,7 @@ Account، Detail، Party، Unit و Item به CompanyMembership یا BranchMember
 مجوزهای Platform از Roleهای شرکت/شعبه مستقل‌اند و فقط از طریق انتساب صریح Platform معتبر می‌شوند:
 
 - `PlatformPermissionGrant`: شامل User، Permission با scope=platform، صادرکننده، زمان صدور، لغوکننده و زمان لغو. یکتایی انتساب فعال برای هر (user, permission) در دیتابیس enforce می‌شود.
-- `PlatformDelegation`: شامل delegator، delegate، Permission مشخص، زمان صدور/انقضا، لغوکننده و زمان لغو است. واگذاری نمی‌تواند مجوزی بیش از اختیارات قابل‌تفویض صادرکننده ایجاد کند؛ self-grant و تفویض زنجیره‌ای ممنوع است. هر Delegation باید به یک PlatformPermissionGrant فعال و قابل ردیابی منتهی شود.
+- `PlatformDelegation`: شامل delegator، delegate، Permission مشخص، زمان صدور/انقضا، لغوکننده و زمان لغو است. فقط دارنده `platform.permission.delegate` می‌تواند مجوزهای Platform علامت‌خورده به‌عنوان delegable را تفویض کند؛ self-grant و تفویض زنجیره‌ای ممنوع است. هر Delegation باید به یک PlatformPermissionGrant فعال و قابل ردیابی منتهی شود.
 - مجوزهای امنیتی قابل تفویض فقط همان کدهای صریحی هستند که در کاتالوگ به‌عنوان delegable علامت‌گذاری شده‌اند؛ مدیر شرکت و مدیر شعبه هیچ اختیار Platform ضمنی ندارند.
 
 مجوز مستقیم گزارش تجمیعی حسابداران نیز از Role مستقل است:
@@ -630,6 +630,7 @@ Permissionها granular، ثابت و seedشده از کد هستند. هر Perm
 | تنظیمات | `settings.view` | company | مشاهده تنظیمات کسب‌وکاری |
 | تنظیمات | `settings.manage` | company | مدیریت تنظیمات مجاز شرکت |
 | حساب کاربری | `user.manage` | company | مدیریت وضعیت حساب در حدود سیاست؛ بدون مشاهده/تغییر رمز |
+| Platform | `platform.permission.delegate` | platform | تفویض مجوزهای Platform مشخص؛ بدون تفویض زنجیره‌ای |
 | Platform | `platform.company_admin.bootstrap` | platform | Bootstrap نخستین مدیر شرکت |
 | Platform | `platform.company_admin.manage` | platform | مدیریت/جایگزینی مدیر شرکت |
 | Platform | `platform.aggregate_report.grant` | platform | صدور/لغو grant گزارش تجمیعی حسابداران منتخب |
