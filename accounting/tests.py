@@ -23,7 +23,7 @@ class JournalTests(TestCase):
         journal = self.register()
         self.assertEqual(journal.number, 1)
         self.assertEqual(official_lines().count(), 0)
-        transition_journal(journal.pk, "approved", "manager")
+        transition_journal(journal.pk, "approved", "approver")
         self.assertEqual(official_lines().count(), 2)
         transition_journal(journal.pk, "final", "manager")
         with self.assertRaises(ValueError):
