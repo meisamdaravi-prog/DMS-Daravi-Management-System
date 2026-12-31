@@ -48,6 +48,10 @@ TEMPLATES = [{
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "identity.User"
+
+# Django's auth.E003 does not recognize the functional Lower(username) unique constraint.
+# The database enforces case-insensitive uniqueness; identity/tests/test_user.py covers it.
+SILENCED_SYSTEM_CHECKS = ["auth.E003"]
 AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
 
 AUTH_PASSWORD_VALIDATORS = [

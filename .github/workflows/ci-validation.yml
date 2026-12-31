@@ -1,0 +1,111 @@
+name: DMS CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dms-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlite:
+    name: Django checks and SQLite tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch source using the repository SHA-256 object format
+        env:
+          SOURCE_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "refs/heads/${SOURCE_REF}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Django system check
+        run: python manage.py check --settings=dms_preview.test
+
+      - name: Production settings smoke check
+        env:
+          DJANGO_SETTINGS_MODULE: dms_preview.production
+          DMS_SECRET_KEY: ci-only-placeholder-secret-key-with-at-least-fifty-characters-000000
+          DMS_ALLOWED_HOSTS: ci.example.invalid
+          DMS_CSRF_TRUSTED_ORIGINS: https://ci.example.invalid
+          DMS_DATABASE_URL: postgresql://ci_user:ci_password@127.0.0.1:5432/dms_ci
+        run: python manage.py check
+
+      - name: Check migration drift
+        run: python manage.py makemigrations --check --dry-run --settings=dms_preview.test
+
+      - name: Run full SQLite test suite
+        run: python manage.py test --settings=dms_preview.test --verbosity=2
+
+      - name: Run isolated maintenance drill
+        run: python tools/maintenance_drill.py
+
+  postgres:
+    name: PostgreSQL tests and concurrency
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dms_test
+          POSTGRES_PASSWORD: dms_test_only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dms_test -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SETTINGS_MODULE: dms_preview.pg_test_settings
+      DMS_TEST_DATABASE_URL: postgresql://dms_test:dms_test_only@127.0.0.1:5432/test_dms
+      DMS_TEST_DB_ALLOW_CREATE: "1"
+      DMS_TEST_DB_SSLMODE: disable
+    steps:
+      - name: Fetch source using the repository SHA-256 object format
+        env:
+          SOURCE_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "refs/heads/${SOURCE_REF}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Django PostgreSQL system check
+        run: python manage.py check
+
+      - name: Check migration drift
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run full PostgreSQL test suite
+        run: python manage.py test --verbosity=2
