@@ -41,7 +41,7 @@ class ChartLifecycleTests(TestCase):
         journal=self.journal()
         self.assertFalse(self.account_form(self.bank,active="").is_valid())
         self.assertFalse(self.account_form(self.bank,is_treasury="").is_valid())
-        transition_journal(journal.pk,"approved","test")
+        transition_journal(journal.pk,"approved","approver")
         transition_journal(journal.pk,"final","test")
         form=self.account_form(self.bank,active="")
         self.assertTrue(form.is_valid(),form.errors)
