@@ -6,6 +6,7 @@ from .calendar import JalaliDateField, jalali_text
 from .models import Branch,FiscalYear,FiscalPeriod,Party,Item,Account,FinancialDocument
 from .operations import register_operation,invoice_rows
 from .revisions import revise_operation
+from identity.access import request_active_branch, actor_reference_for_user
 
 class InvoiceHeader(forms.Form):
     kind=forms.ChoiceField(label=tr_lazy("نوع فاکتور"),choices=[("sale",tr_lazy("فروش")),("purchase",tr_lazy("خرید"))])
@@ -73,6 +74,9 @@ def invoice_compose(request,pk=None):
                 if len(lines)>2: initial["input_tax"]=lines[2].account_id
     bound=request.method=="POST"
     header=InvoiceHeader(request.POST if bound else None,initial=initial)
+    branch=request_active_branch(request)
+    if branch is not None:
+        header.fields["branch"].queryset=Branch.objects.filter(pk=branch.pk)
     rows=InvoiceItems(request.POST if bound else None,initial=initial_rows,prefix="items")
     preview=None
     if bound and header.is_valid() and rows.is_valid():
@@ -91,12 +95,12 @@ def invoice_compose(request,pk=None):
             if doc:
                 if h["kind"]!=doc.kind or h["branch"].pk!=doc.branch_id or h["year"].pk!=doc.year_id or h["period"].pk!=journal.period_id:
                     raise ValueError(tr_lazy("نوع، شعبه و دوره قابل تغییر نیستند"))
-                result=revise_operation(pk=doc.pk,date=h["date"],actor="local-preview",
+                result=revise_operation(pk=doc.pk,date=h["date"],actor=actor_reference_for_user(request.user),
                     description=h.get("description",""),party=h.get("party"),items=items,mapping=mapping,
                     settlement_account=h.get("settlement_account"),header_discount=h.get("header_discount") or 0)
             else:
                 result=register_operation(kind=h["kind"],branch=h["branch"],year=h["year"],period=h["period"],
-                    date=h["date"],actor="local-preview",party=h.get("party"),items=items,mapping=mapping,
+                    date=h["date"],actor=actor_reference_for_user(request.user),party=h.get("party"),items=items,mapping=mapping,
                     settlement_account=h.get("settlement_account"),header_discount=h.get("header_discount") or 0,
                     description=h.get("description",""))
             return redirect("accounting:operation_detail",pk=result.pk)

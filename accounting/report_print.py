@@ -3,14 +3,21 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from .center_views import CenterForm
 from .report_center import run_report
-from .models import Company
+from .models import Company, Branch
+from identity.access import request_active_branch
 
 def print_center(request):
     form=CenterForm(request.GET)
+    branch=request_active_branch(request)
+    if branch is not None:
+        form.fields["branch"].queryset=Branch.objects.filter(pk=branch.pk)
     if not form.is_valid():
         return render(request,"accounting/center.html",{"form":form,"columns":[]},status=400)
     try:
-        columns,rows=run_report(**form.cleaned_data)
+        data=form.cleaned_data
+        if branch is not None:
+            data["branch"]=branch
+        columns,rows=run_report(**data)
     except ValueError as exc:
         form.add_error(None,str(exc))
         return render(request,"accounting/center.html",{"form":form,"columns":[]},status=400)

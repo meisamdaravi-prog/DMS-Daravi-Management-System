@@ -22,6 +22,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     username = models.CharField(
         max_length=150,
+        unique=True,
         db_index=True,
         validators=[RegexValidator(regex=r"^[a-zA-Z0-9_.@+-]{1,150}$", message="Use ASCII letters, digits, and . _ @ + - only.")],
     )
@@ -34,6 +35,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         help_text="Grants access to Django's technical admin only; not a business role.",
     )
     is_active = models.BooleanField(default=True)
+    force_password_change = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -88,3 +90,22 @@ class User(AbstractBaseUser, PermissionsMixin):
         if self.mobile:
             self.mobile = self.mobile.strip()
         return super().save(*args, **kwargs)
+
+
+# Import access models after User is defined to keep the custom user model stable.
+from .access_models import (  # noqa: E402,F401
+    AuditEvent,
+    BootstrapRecord,
+    BranchMembership,
+    BranchPermissionGrant,
+    CompanyMembership,
+    CompanyPermissionGrant,
+    CompanySingleton,
+    MembershipInvitation,
+    Permission,
+    PlatformDelegation,
+    PlatformPermissionGrant,
+    Role,
+    RoleAssignment,
+    RolePermission,
+)

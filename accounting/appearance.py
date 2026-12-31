@@ -23,6 +23,12 @@ def save_preferences(actor_reference, data):
         raise ValueError(form.errors.as_text())
     obj,_=AppearancePreference.objects.update_or_create(actor_reference=actor_reference,defaults=form.cleaned_data)
     return obj
+def actor_reference_for_request(request):
+    user=getattr(request,"user",None)
+    if user is not None and getattr(user,"is_authenticated",False):
+        return f"user:{user.pk}"
+    return "local-preview"
+
 def save_appearance(request):
     if request.method=="POST":
         data=request.POST.copy()
@@ -30,13 +36,14 @@ def save_appearance(request):
         data.setdefault("density","normal")
         form=AppearanceForm(data)
         if form.is_valid():
-            save_preferences("local-preview",form.cleaned_data)
+            save_preferences(actor_reference_for_request(request),form.cleaned_data)
         else:
             return render(request,"accounting/appearance.html",{"form":form},status=400)
     return redirect("accounting:dashboard")
 
 def appearance_page(request):
-    obj=preferences("local-preview")
+    actor_reference=actor_reference_for_request(request)
+    obj=preferences(actor_reference)
     form=AppearanceForm(initial={"theme":obj.theme,"font_size":obj.font_size,"density":obj.density})
     from .personal_settings import edit_days_for
-    return render(request,"accounting/appearance.html",{"form":form,"edit_days":edit_days_for("local-preview")})
+    return render(request,"accounting/appearance.html",{"form":form,"edit_days":edit_days_for(actor_reference)})

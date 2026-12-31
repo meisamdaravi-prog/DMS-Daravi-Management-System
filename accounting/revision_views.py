@@ -1,3 +1,4 @@
+from identity.access import actor_reference_for_user
 from .localization import tr_lazy
 from django import forms
 from django.shortcuts import render, redirect, get_object_or_404
@@ -37,7 +38,7 @@ def journal_edit(request,pk):
         try:
             if d["year"].pk != journal.year_id or d["branch"].pk != journal.branch_id or d["period"].pk != journal.period_id:
                 raise ValueError(tr_lazy("تغییر شعبه یا دوره در این فرم مجاز نیست"))
-            revise_manual_journal(pk=pk,date=d["date"],description=d["description"],actor="local-preview",
+            revise_manual_journal(pk=pk,date=d["date"],description=d["description"],actor=actor_reference_for_user(request.user),
                 lines=[dict(account=d["debit_account"],debit=d["amount"],credit=0),
                        dict(account=d["credit_account"],debit=0,credit=d["amount"])])
             return redirect("accounting:journal_detail",pk=pk)
@@ -53,10 +54,10 @@ def document_void(request,kind,pk):
     if request.method=="POST" and form.is_valid():
         try:
             if kind=="journal":
-                void_manual_journal(pk=pk,actor="local-preview",reason=form.cleaned_data["reason"])
+                void_manual_journal(pk=pk,actor=actor_reference_for_user(request.user),reason=form.cleaned_data["reason"])
                 return redirect("accounting:journal_detail",pk=pk)
             existing=get_object_or_404(FinancialDocument,pk=pk,kind=kind)
-            doc=void_operation(pk=existing.pk,actor="local-preview",reason=form.cleaned_data["reason"])
+            doc=void_operation(pk=existing.pk,actor=actor_reference_for_user(request.user),reason=form.cleaned_data["reason"])
             return redirect("accounting:operation_detail",pk=doc.pk)
         except (ValueError,Journal.DoesNotExist,FinancialDocument.DoesNotExist) as exc:
             form.add_error(None,str(exc))
@@ -68,7 +69,7 @@ def settlement_add(request,pk):
     if request.method=="POST" and form.is_valid():
         try:
             allocate(payment_id=pk,invoice_id=form.cleaned_data["invoice"].pk,
-                     amount=form.cleaned_data["amount"],actor="local-preview")
+                     amount=form.cleaned_data["amount"],actor=actor_reference_for_user(request.user))
             return redirect("accounting:operation_detail",pk=pk)
         except ValueError as exc:
             form.add_error(None,str(exc))
@@ -117,7 +118,7 @@ def operation_edit(request,pk):
             if doc.kind in ("sale","purchase"):
                 rows=[dict(item=d["item"],quantity=d["quantity"],unit_price=d["unit_price"],
                            discount=d.get("discount") or 0,tax=d.get("tax") or 0)]
-            revise_operation(pk=pk,date=d["date"],actor="local-preview",description=d.get("description",""),
+            revise_operation(pk=pk,date=d["date"],actor=actor_reference_for_user(request.user),description=d.get("description",""),
                 party=d.get("party"),items=rows,amount=d.get("amount") or 0,
                 settlement_account=d.get("settlement_account"),expense_account=d.get("expense_account"),mapping=mapping)
             return redirect("accounting:operation_detail",pk=pk)

@@ -27,6 +27,7 @@ urlpatterns += [
 ]
 
 urlpatterns += [path("statements/", report_views.financial_statements, name="statements")]
+urlpatterns += [path("company-aggregate/", report_views.company_aggregate, name="company_aggregate_report")]
 
 from . import master_views
 urlpatterns += [

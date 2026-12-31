@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>مدیریت دسترسی گزارش تجمیعی</title>
+<body><main>
+<h1>مدیریت دسترسی گزارش تجمیعی</h1>
+<p>فقط حسابداران دارای عضویت فعال در شرکت در این فهرست نمایش داده می‌شوند. این مجوز صرفاً خروجی تجمیعی می‌دهد و دسترسی به اسناد جزئی شعب دیگر ایجاد نمی‌کند.</p>
+<table>
+  <thead><tr><th>کاربر</th><th>شرکت</th><th>وضعیت مجوز</th><th>عملیات</th></tr></thead>
+  <tbody>
+    {% for membership in memberships %}
+      <tr>
+        <td>{{ membership.user.username }}</td>
+        <td>{{ membership.company.name }}</td>
+        <td>{% if membership.pk in granted_ids %}مجاز{% else %}بدون مجوز{% endif %}</td>
+        <td>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="membership_id" value="{{ membership.pk }}">
+            {% if membership.pk in granted_ids %}
+              <button type="submit" name="action" value="revoke">لغو مجوز</button>
+            {% else %}
+              <button type="submit" name="action" value="grant">اعطای مجوز</button>
+            {% endif %}
+          </form>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4">حسابدار واجد شرایطی وجود ندارد.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</main></body></html>

@@ -3,12 +3,12 @@ from decimal import Decimal
 from django.db.models import Sum
 from .models import Journal, FinancialDocument
 
-def reconcile(year):
+def reconcile(year, branch=None):
     issues=[]
-    for j in Journal.objects.filter(year=year).annotate(d=Sum("lines__debit"),c=Sum("lines__credit")).iterator():
+    for j in Journal.objects.filter(year=year, **({"branch": branch} if branch is not None else {})).annotate(d=Sum("lines__debit"),c=Sum("lines__credit")).iterator():
         if j.status!="void" and (not j.d or j.d!=j.c):
             issues.append(("journal",j.pk,tr_lazy("سند فاقد توازن است")))
-    for doc in FinancialDocument.objects.filter(year=year).iterator():
+    for doc in FinancialDocument.objects.filter(year=year, **({"branch": branch} if branch is not None else {})).iterator():
         if doc.status=="void": continue
         originals=doc.journals.filter(correction_of__isnull=True).exclude(status="void").count()
         if originals!=1:
