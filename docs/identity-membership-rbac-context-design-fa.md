@@ -521,7 +521,8 @@ Bootstrap فرایند کنترل‌شده Platform است، نه ثبت‌نا�
 
 ### 15.2.1 قرارداد دیتابیس Singleton و BootstrapRecord
 
-- `CompanySingleton` یک جدول تک‌ردیفی با کلید ثابت (مثلاً `id=1` با CheckConstraint) و فیلد OneToOne به Company است. ساخت ردیف دوم در خود دیتابیس ناممکن است.
+- مدل `accounting.Company` دارای `singleton_key=1` با قید UNIQUE است؛ بنابراین ساخت دومین Company در خود دیتابیس ناممکن است و اگر داده موجود بیش از یک Company داشته باشد، Migration باید fail شود.
+- `CompanySingleton` یک جدول تک‌ردیفی با کلید ثابت `id=1` و فیلد OneToOne به Company است. ساخت ردیف دوم در خود دیتابیس ناممکن است.
 - پیش از ایجاد این رابطه، migration اجرایی تعداد Companyهای موجود را بررسی می‌کند؛ اگر تعداد دقیقاً یک نیست، migration باید fail و داده‌ها را دست‌نخورده باقی بگذارد.
 - `BootstrapRecord.company` رابطه OneToOne به Company است؛ `user` نیز OneToOne به User است تا یک کاربر/شرکت دو بار bootstrap نشود.
 - فیلدهای حداقلی BootstrapRecord: company، user، initiated_by (مدیر ارشد)، created_at، catalog_version و execution_id یکتا. هیچ رمز، token یا secret ذخیره نمی‌شود.
