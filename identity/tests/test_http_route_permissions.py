@@ -94,6 +94,8 @@ class SensitiveRoutePermissionTests(TestCase):
         RolePermission.objects.create(role=accountant_role, permission=sales_void)
         self.client.force_login(self.accountant)
         self._select_branch()
+        own_response = self.client.post(f"/void/sale/{self.invoice.pk}/")
+        self.assertEqual(own_response.status_code, 200)
         response = self.client.post(f"/void/sale/{self.foreign_invoice.pk}/")
         self.assertEqual(response.status_code, 404)
 
@@ -103,6 +105,17 @@ class SensitiveRoutePermissionTests(TestCase):
         self.assertEqual(self.client.get(f"/close/period/{self.period.pk}/").status_code, 403)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(f"/close/period/{self.period.pk}/").status_code, 200)
+
+    def test_report_center_and_print_reject_foreign_branch_filter(self):
+        self.client.force_login(self.accountant)
+        self._select_branch()
+        query = f"?mode=sale&year={self.year.pk}&branch={self.foreign_branch.pk}"
+        report = self.client.get("/report-center/" + query)
+        self.assertEqual(report.status_code, 200)
+        self.assertFalse(report.context["form"].is_valid())
+        self.assertEqual(list(report.context["page"].object_list), [])
+        printed = self.client.get("/report-center/print/" + query)
+        self.assertEqual(printed.status_code, 400)
 
     def test_company_admin_can_create_posting_defaults_with_company_and_audit(self):
         accounts = [
