@@ -134,6 +134,10 @@ class IdentityAccessMiddleware(MiddlewareMixin):
             return either("master.view", "master.branch.view")
         if route == "catalog_delete":
             return company("master.deactivate")
+        if route == "close_period":
+            kind = request.resolver_match.kwargs.get("kind")
+            code = {"period": "fiscal_period.close", "year": "fiscal_year.close"}.get(kind)
+            return company(code) if code else None
         if route == "journal_transition":
             target = request.POST.get("target")
             code = {
@@ -198,7 +202,6 @@ class IdentityAccessMiddleware(MiddlewareMixin):
             "operation_print": branch("report.print"),
             "report_center": branch("report.view"),
             "report_center_print": branch("report.print"),
-            "close_period": company("fiscal_period.close"),
             "posting_settings": company("settings.manage" if method == "POST" else "settings.view"),
             "chart_install": company("settings.manage"),
             "reconciliation": branch("report.view"),
