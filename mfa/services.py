@@ -1,3 +1,5 @@
+import hashlib
+import re
 import secrets
 import uuid
 from datetime import timedelta
@@ -6,17 +8,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import F
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from .crypto import constant_time_digest_match, otp_digest
 from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress, UserMFASettings
-from .ip_throttle import enforce_ip_limit
 
 OTP_TTL_SECONDS = 300
 MAX_ATTEMPTS = 5
-RESEND_COOLDOWN_SECONDS = 60
-MAX_SENDS_PER_15_MINUTES = 3
 
 
 def _new_code():
@@ -26,13 +25,14 @@ def _new_code():
 def _binding_digest(binding):
     if not binding:
         return ""
-    import hashlib
     return hashlib.sha256(str(binding).encode("utf-8")).hexdigest()
 
 
-def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
-    if client_ip:
-        enforce_ip_limit(client_ip=client_ip, action="otp_send", limit=10)
+def issue_otp(*, user, channel, purpose, binding=None):
+    if purpose not in ("login_mfa", "verify_destination"):
+        raise ValidationError("کاربرد کد یک‌بارمصرف معتبر نیست.")
+    if not binding:
+        raise ValidationError("کد یک‌بارمصرف باید به نشست معتبر متصل باشد.")
     if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
     if not MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists():
@@ -57,16 +57,6 @@ def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
         binding_digest=_binding_digest(binding),
     )
     with transaction.atomic():
-        # Serialize issuance per account so concurrent requests cannot bypass throttling.
-        user.__class__.objects.select_for_update().get(pk=user.pk)
-        recent = OTPChallenge.objects.filter(
-            user=user, purpose=purpose, channel=channel,
-            created_at__gte=now - timedelta(minutes=15),
-        )
-        if recent.count() >= MAX_SENDS_PER_15_MINUTES:
-            raise PermissionDenied("تعداد درخواست‌های کد بیش از حد مجاز است.")
-        if recent.filter(created_at__gte=now - timedelta(seconds=RESEND_COOLDOWN_SECONDS)).exists():
-            raise PermissionDenied("برای ارسال مجدد کد کمی صبر کنید.")
         OTPChallenge.objects.filter(
             user=user, purpose=purpose, status=OTPChallenge.Status.PENDING
         ).update(status=OTPChallenge.Status.CANCELLED)
@@ -74,7 +64,11 @@ def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
 
     from .channels.registry import get_channel
     try:
-        get_channel(channel).send_otp(destination=address.address, code=code, purpose=purpose)
+        delivery_result = get_channel(channel).send_otp(
+            destination=address.address, code=code, purpose=purpose
+        )
+        if not delivery_result:
+            raise ValidationError("ارسال کد تأیید توسط سرویس کانال تأیید نشد.")
     except Exception:
         OTPChallenge.objects.filter(pk=challenge.pk, status=OTPChallenge.Status.PENDING).update(
             status=OTPChallenge.Status.CANCELLED
@@ -83,9 +77,7 @@ def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
     return challenge
 
 
-def verify_otp(*, challenge_id, user, code, purpose, binding=None, client_ip=None):
-    if client_ip:
-        enforce_ip_limit(client_ip=client_ip, action="otp_verify", limit=30)
+def verify_otp(*, challenge_id, user, code, purpose, binding=None):
     with transaction.atomic():
         challenge = OTPChallenge.objects.select_for_update().filter(
             pk=challenge_id, user=user, purpose=purpose,
@@ -101,10 +93,15 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None, client_ip=Non
             challenge.status = OTPChallenge.Status.LOCKED
             challenge.save(update_fields=("status",))
             return False
-        if challenge.binding_digest != _binding_digest(binding):
+        if not constant_time_digest_match(
+            challenge.binding_digest, _binding_digest(binding)
+        ):
             return False
-        candidate = otp_digest(user.pk, purpose, challenge.pk, str(code).strip())
-        if not constant_time_digest_match(challenge.code_digest, candidate):
+        code_text = str(code).strip()
+        candidate = otp_digest(user.pk, purpose, challenge.pk, code_text)
+        if not re.fullmatch(r"[0-9]{6}", code_text) or not constant_time_digest_match(
+            challenge.code_digest, candidate
+        ):
             challenge.failed_attempts += 1
             if challenge.failed_attempts >= getattr(settings, "DMS_OTP_MAX_ATTEMPTS", MAX_ATTEMPTS):
                 challenge.status = OTPChallenge.Status.LOCKED

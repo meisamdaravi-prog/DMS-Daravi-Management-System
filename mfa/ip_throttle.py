@@ -1,4 +1,4 @@
-"""Database-backed MFA throttling keyed by a one-way IP fingerprint."""
+"""Database-backed IP throttling keyed by a one-way IP fingerprint."""
 import hashlib
 import hmac
 from datetime import datetime, timezone as datetime_timezone

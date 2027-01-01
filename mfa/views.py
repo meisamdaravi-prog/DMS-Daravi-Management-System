@@ -2,6 +2,8 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -10,9 +12,9 @@ from identity.access import has_permission
 from identity.access_models import AuditEvent
 from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .services import issue_otp, verify_otp
-from .ip_throttle import request_client_ip
 from .crypto import otp_digest
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 from django.utils import timezone
@@ -50,7 +52,9 @@ def start_email_verification(request):
         messages.error(request, "گذرواژه فعلی صحیح نیست.")
         return redirect("mfa:security_settings")
     email = (request.POST.get("email") or request.user.email or "").strip().lower()
-    if not email or len(email) > 254:
+    try:
+        validate_email(email)
+    except ValidationError:
         messages.error(request, "آدرس ایمیل معتبر وارد کنید.")
         return redirect("mfa:security_settings")
     claimed = UserDeliveryAddress.objects.filter(
@@ -78,7 +82,10 @@ def start_email_verification(request):
                 is_verified=False, verified_at=None,
             )
     try:
-        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination", client_ip=request_client_ip(request))
+        challenge = issue_otp(
+            user=request.user, channel="email", purpose="verify_destination",
+            binding=request.session.session_key,
+        )
     except Exception:
         messages.error(request, "ارسال کد تأیید ایمیل انجام نشد؛ تنظیمات سرویس را بررسی کنید.")
         return redirect("mfa:security_settings")
@@ -92,20 +99,25 @@ def start_email_verification(request):
 def confirm_email_verification(request):
     challenge_id = request.session.get("mfa_email_challenge")
     code = request.POST.get("code", "")
-    if challenge_id and verify_otp(
-        challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination",
-        client_ip=request_client_ip(request)
-    ):
+    verified = False
+    if challenge_id:
+        with transaction.atomic():
+            verified = verify_otp(
+                challenge_id=challenge_id, user=request.user, code=code,
+                purpose="verify_destination", binding=request.session.session_key,
+            )
+            if verified:
+                verified_address = UserDeliveryAddress.objects.filter(
+                    user=request.user, channel="email", is_active=True, is_verified=True
+                ).first()
+                AuditEvent.objects.create(
+                    actor=request.user, action="mfa.destination.email.verified",
+                    target_type="mfa_delivery_address",
+                    target_id=str(verified_address.pk) if verified_address else "unknown",
+                    after={"channel": "email"},
+                )
+    if verified:
         request.session.pop("mfa_email_challenge", None)
-        verified_address = UserDeliveryAddress.objects.filter(
-            user=request.user, channel="email", is_active=True, is_verified=True
-        ).first()
-        AuditEvent.objects.create(
-            actor=request.user, action="mfa.destination.email.verified",
-            target_type="mfa_delivery_address",
-            target_id=str(verified_address.pk) if verified_address else "unknown",
-            after={"channel": "email"},
-        )
         messages.success(request, "مالکیت ایمیل تأیید شد.")
     else:
         messages.error(request, "کد نامعتبر یا منقضی است.")
@@ -119,7 +131,10 @@ def start_bale_link(request):
         messages.error(request, "برای اتصال بله، تأیید مجدد گذرواژه لازم است.")
         return redirect("mfa:security_settings")
     config = MFAChannelConfiguration.objects.filter(channel="bale", is_enabled=True).first()
-    if not config or not config.bot_username:
+    if (
+        not config or not config.is_enabled or not config.encrypted_bot_token
+        or not re.fullmatch(r"[A-Za-z0-9_]{5,32}", config.bot_username or "")
+    ):
         messages.error(request, "اتصال ربات بله هنوز توسط مدیر سامانه پیکربندی نشده است.")
         return redirect("mfa:security_settings")
     raw_token = secrets.token_urlsafe(24)
@@ -133,6 +148,11 @@ def start_bale_link(request):
     request.session["mfa_bale_link_request"] = str(link.pk)
     request.session["mfa_bale_link_digest"] = link.token_digest
     request.session["mfa_bale_link_url"] = f"https://ble.ir/{config.bot_username}?start={raw_token}"
+    AuditEvent.objects.create(
+        actor=request.user, action="mfa.destination.bale.link_requested",
+        target_type="mfa_bale_link_request", target_id=str(link.pk),
+        after={"channel": "bale", "expires_at": link.expires_at.isoformat()},
+    )
     messages.success(request, "پیوند اتصال بله ایجاد شد و ۱۰ دقیقه اعتبار دارد.")
     return redirect("mfa:security_settings")
 
@@ -190,7 +210,7 @@ def login_challenge(request):
             try:
                 challenge = issue_otp(
                     user=user, channel=channel, purpose="login_mfa",
-                    binding=request.session.session_key, client_ip=request_client_ip(request),
+                    binding=request.session.session_key,
                 )
                 request.session["mfa_login_challenge_id"] = str(challenge.pk)
                 messages.success(request, "کد جدید ارسال شد.")
@@ -200,7 +220,6 @@ def login_challenge(request):
         if verify_otp(
             challenge_id=challenge_id, user=user, code=request.POST.get("code", ""),
             purpose="login_mfa", binding=request.session.session_key,
-            client_ip=request_client_ip(request),
         ):
             next_url = request.session.pop("mfa_login_next", None)
             for key in ("mfa_pending_user_id", "mfa_login_challenge_id", "mfa_login_channel"):
