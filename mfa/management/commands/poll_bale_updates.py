@@ -1,5 +1,6 @@
 import hashlib
 import time
+import uuid
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
@@ -10,6 +11,7 @@ from mfa.models import (
     BaleLinkRequest,
     BaleProcessedUpdate,
     BaleUpdateCursor,
+    BaleWorkerLease,
     UserDeliveryAddress,
 )
 
@@ -24,22 +26,60 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         once = options["once"]
         poll_timeout = max(1, min(options["poll_timeout"], 45))
-        while True:
-            cursor, _ = BaleUpdateCursor.objects.get_or_create(key="default")
-            try:
-                updates = call_bale("getUpdates", {
-                    "offset": cursor.next_offset,
-                    "limit": 100,
-                    "timeout": poll_timeout,
-                }, timeout=poll_timeout + 10) or []
-                for update in updates:
-                    self._process_update(update)
-                if once:
-                    return
-            except Exception as exc:
-                if once:
-                    raise CommandError("Bale polling failed; check channel configuration and connectivity.") from exc
-                time.sleep(5)
+        owner_token = uuid.uuid4().hex
+        if not self._acquire_lease(owner_token):
+            raise CommandError("Another Bale polling worker currently holds the database lease.")
+        try:
+            while True:
+                self._renew_lease(owner_token)
+                cursor, _ = BaleUpdateCursor.objects.get_or_create(key="default")
+                try:
+                    updates = call_bale("getUpdates", {
+                        "offset": cursor.next_offset,
+                        "limit": 100,
+                        "timeout": poll_timeout,
+                    }, timeout=poll_timeout + 10) or []
+                    for update in updates:
+                        self._process_update(update)
+                    if once:
+                        return
+                except Exception as exc:
+                    if once:
+                        raise CommandError("Bale polling failed; check channel configuration and connectivity.") from exc
+                    time.sleep(5)
+        finally:
+            self._release_lease(owner_token)
+
+    def _acquire_lease(self, owner_token):
+        now = timezone.now()
+        with transaction.atomic():
+            BaleWorkerLease.objects.get_or_create(pk=1)
+            lease = BaleWorkerLease.objects.select_for_update().get(pk=1)
+            if lease.owner_token and lease.lease_expires_at and lease.lease_expires_at > now:
+                return False
+            lease.owner_token = owner_token
+            lease.lease_expires_at = now + timezone.timedelta(seconds=60)
+            lease.save(update_fields=("owner_token", "lease_expires_at", "updated_at"))
+            return True
+
+    def _renew_lease(self, owner_token):
+        now = timezone.now()
+        with transaction.atomic():
+            lease = BaleWorkerLease.objects.select_for_update().get(pk=1)
+            if lease.owner_token != owner_token:
+                raise CommandError("Bale worker lost its database lease.")
+            lease.lease_expires_at = now + timezone.timedelta(seconds=60)
+            lease.save(update_fields=("lease_expires_at", "updated_at"))
+
+    def _release_lease(self, owner_token):
+        with transaction.atomic():
+            lease = BaleWorkerLease.objects.select_for_update().filter(
+                pk=1, owner_token=owner_token
+            ).first()
+            if lease:
+                lease.owner_token = ""
+                lease.lease_expires_at = None
+                lease.save(update_fields=("owner_token", "lease_expires_at", "updated_at"))
 
     def _process_update(self, update):
         if not isinstance(update, dict) or "update_id" not in update:
