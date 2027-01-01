@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>تأیید دومرحله‌ای ورود</title>
+<body><main><h1>تأیید دومرحله‌ای</h1><p>کد ارسال‌شده از طریق {% if channel == "email" %}ایمیل{% else %}بله{% endif %} را وارد کنید.</p>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<form method="post">{% csrf_token %}<label>کد شش‌رقمی</label><input name="code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required><button type="submit">تأیید و ورود</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="resend"><button type="submit">ارسال مجدد کد</button></form>
+</main></body></html>
