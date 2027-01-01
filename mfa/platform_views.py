@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from identity.access import has_permission
 from .channels.bale import call_bale
 from .crypto import encrypt_secret
-from .models import MFAChannelConfiguration
+from .models import MFAChannelConfiguration, MFAPlatformPolicy
 
 
 @login_required
@@ -18,6 +18,7 @@ def channel_configuration(request):
     email, _ = MFAChannelConfiguration.objects.get_or_create(channel="email")
     bale, _ = MFAChannelConfiguration.objects.get_or_create(channel="bale")
     sms, _ = MFAChannelConfiguration.objects.get_or_create(channel="sms", defaults={"is_enabled": False})
+    policy, _ = MFAPlatformPolicy.objects.get_or_create(pk=1)
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "save_email":
@@ -39,6 +40,11 @@ def channel_configuration(request):
             bale.updated_by = request.user
             bale.save(update_fields=("encrypted_bot_token", "bot_username", "is_enabled", "updated_by", "updated_at"))
             messages.success(request, "تنظیمات ربات بله ذخیره شد؛ Token دوباره نمایش داده نمی‌شود.")
+        elif action == "save_policy":
+            policy.require_mfa = request.POST.get("require_mfa") == "on"
+            policy.updated_by = request.user
+            policy.save(update_fields=("require_mfa", "updated_by", "updated_at"))
+            messages.success(request, "سیاست سراسری MFA ذخیره شد.")
         elif action == "test_bale":
             if not bale.encrypted_bot_token:
                 messages.error(request, "ابتدا Bot Token را ذخیره کنید.")
@@ -57,4 +63,5 @@ def channel_configuration(request):
     return render(request, "mfa/platform_channels.html", {
         "email": email, "bale": bale, "sms": sms,
         "bale_token_configured": bool(bale.encrypted_bot_token),
+        "policy": policy,
     })
