@@ -103,3 +103,52 @@ class MFAPlatformAuditTests(TestCase):
         config = MFAChannelConfiguration.objects.get(channel="bale")
         self.assertFalse(config.is_enabled)
         self.assertFalse(config.bot_username)
+
+    @patch("mfa.platform_views.has_permission", return_value=True)
+    def test_required_mfa_prevents_disabling_only_channel_covering_active_user(self, mocked_permission):
+        from mfa.models import MFAPlatformPolicy
+
+        MFAChannelConfiguration.objects.update_or_create(
+            channel="email", defaults={"is_enabled": True}
+        )
+        MFAPlatformPolicy.objects.update_or_create(
+            pk=1, defaults={"require_mfa": True}
+        )
+        UserDeliveryAddress.objects.create(
+            user=self.user, channel="email", address="only-email@example.com",
+            is_active=True, is_verified=True, verified_at=timezone.now(),
+        )
+
+        response = self.client.post(self.url, {"action": "save_email"})
+        self.assertRedirects(response, self.url)
+        self.assertTrue(MFAChannelConfiguration.objects.get(channel="email").is_enabled)
+        self.assertFalse(AuditEvent.objects.filter(action="mfa.channel.email.updated").exists())
+
+    @patch("mfa.platform_views.has_permission", return_value=True)
+    def test_required_mfa_allows_disabling_channel_when_every_user_remains_covered(self, mocked_permission):
+        from mfa.models import MFAPlatformPolicy
+
+        MFAChannelConfiguration.objects.update_or_create(
+            channel="email", defaults={"is_enabled": True}
+        )
+        MFAChannelConfiguration.objects.update_or_create(
+            channel="bale", defaults={"is_enabled": True}
+        )
+        MFAPlatformPolicy.objects.update_or_create(
+            pk=1, defaults={"require_mfa": True}
+        )
+        UserDeliveryAddress.objects.create(
+            user=self.user, channel="email", address="covered-email@example.com",
+            is_active=True, is_verified=True, verified_at=timezone.now(),
+        )
+        UserDeliveryAddress.objects.create(
+            user=self.user, channel="bale", address="covered-bale",
+            is_active=True, is_verified=True, verified_at=timezone.now(),
+        )
+
+        response = self.client.post(self.url, {"action": "save_email"})
+        self.assertRedirects(response, self.url)
+        self.assertFalse(MFAChannelConfiguration.objects.get(channel="email").is_enabled)
+        event = AuditEvent.objects.get(action="mfa.channel.email.updated")
+        self.assertEqual(event.before, {"is_enabled": True})
+        self.assertEqual(event.after, {"is_enabled": False})
