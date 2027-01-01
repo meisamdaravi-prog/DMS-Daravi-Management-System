@@ -39,6 +39,9 @@ def security_settings(request):
 @login_required
 @require_POST
 def start_email_verification(request):
+    if not request.user.check_password(request.POST.get("current_password", "")):
+        messages.error(request, "گذرواژه فعلی صحیح نیست.")
+        return redirect("mfa:security_settings")
     email = (request.POST.get("email") or request.user.email or "").strip().lower()
     if not email or len(email) > 254:
         messages.error(request, "آدرس ایمیل معتبر وارد کنید.")
@@ -84,6 +87,9 @@ def confirm_email_verification(request):
 @login_required
 @require_POST
 def start_bale_link(request):
+    if not request.user.check_password(request.POST.get("current_password", "")):
+        messages.error(request, "برای اتصال بله، تأیید مجدد گذرواژه لازم است.")
+        return redirect("mfa:security_settings")
     config = MFAChannelConfiguration.objects.filter(channel="bale", is_enabled=True).first()
     if not config or not config.bot_username:
         messages.error(request, "اتصال ربات بله هنوز توسط مدیر سامانه پیکربندی نشده است.")
@@ -106,6 +112,9 @@ def start_bale_link(request):
 @login_required
 @require_POST
 def update_user_mfa(request):
+    if not request.user.check_password(request.POST.get("current_password", "")):
+        messages.error(request, "برای تغییر تنظیمات OTP، گذرواژه فعلی را تأیید کنید.")
+        return redirect("mfa:security_settings")
     settings_obj, _ = UserMFASettings.objects.get_or_create(user=request.user)
     platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
     enable = request.POST.get("enabled") == "on"
