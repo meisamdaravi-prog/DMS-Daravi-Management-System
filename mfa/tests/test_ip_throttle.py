@@ -14,9 +14,10 @@ class MFAIPThrottleTests(TestCase):
             enforce_ip_limit(client_ip=ip, action="otp_send", limit=2)
 
         enforce_ip_limit(client_ip="203.0.113.18", action="otp_send", limit=2)
-        bucket = MFAIPThrottle.objects.get(action="otp_send")
-        self.assertNotIn(ip, bucket.bucket_key)
-        self.assertEqual(bucket.request_count, 2)
+        buckets = MFAIPThrottle.objects.filter(action="otp_send")
+        self.assertEqual(buckets.count(), 2)
+        self.assertTrue(all(ip not in bucket.bucket_key for bucket in buckets))
+        self.assertEqual(buckets.filter(request_count=2).count(), 1)
 
     def test_missing_ip_fails_closed(self):
         with self.assertRaises(PermissionDenied):
