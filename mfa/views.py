@@ -7,7 +7,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from identity.access import has_permission
-from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress, UserMFASettings
+from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .services import issue_otp, verify_otp
 from .crypto import otp_digest
 import hashlib
@@ -23,12 +23,17 @@ def security_settings(request):
     channels = {item.channel: item for item in MFAChannelConfiguration.objects.all()}
     user_mfa = UserMFASettings.objects.filter(user=request.user).first()
     platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
+    pending_email_challenge = OTPChallenge.objects.filter(
+        pk=request.session.get("mfa_email_challenge"), user=request.user,
+        purpose="verify_destination", status=OTPChallenge.Status.PENDING,
+    ).first()
     return render(request, "mfa/security_settings.html", {
         "addresses": addresses,
         "user_mfa": user_mfa,
         "platform_requires_mfa": bool(platform_policy and platform_policy.require_mfa),
         "email": (addresses.filter(channel="email").first().address if addresses.filter(channel="email").first() else request.user.email),
         "email_address": addresses.filter(channel="email").first(),
+        "pending_email": pending_email_challenge.destination if pending_email_challenge else "",
         "bale_address": addresses.filter(channel="bale").first(),
         "email_enabled": bool(channels.get("email") and channels["email"].is_enabled),
         "bale_enabled": bool(channels.get("bale") and channels["bale"].is_enabled),
