@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>مدیریت نقش‌ها</title>
+<body><main><h1>مدیریت نقش‌های سفارشی</h1>
+{% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+{% if can_create %}<section><h2>ایجاد نقش</h2><form method="post">{% csrf_token %}<input type="hidden" name="action" value="create">
+<label>کد یکتا</label><input name="code" pattern="[a-z0-9-]+" required><label>نام</label><input name="name" required>
+<label>دامنه</label><select name="scope"><option value="branch">شعبه</option><option value="company">شرکت</option></select>
+<fieldset><legend>مجوزهای قابل واگذاری</legend>{% for permission in permissions %}<label><input type="checkbox" name="permissions" value="{{ permission.code }}"> {{ permission.code }} ({{ permission.scope }})</label><br>{% endfor %}</fieldset>
+<button type="submit">ایجاد نقش</button></form></section>{% endif %}
+{% if can_view %}<section><h2>نقش‌های شرکت</h2>{% for role in roles %}<article><h3>{{ role.name }} — {{ role.code }} ({{ role.scope }})</h3>
+<p>وضعیت: {% if role.is_active %}فعال{% else %}غیرفعال{% endif %}؛ {% if role.is_system %}سیستمی{% else %}سفارشی{% endif %}</p>
+<ul>{% for rp in role.role_permissions.all %}<li>{{ rp.permission.code }}</li>{% empty %}<li>بدون مجوز</li>{% endfor %}</ul>
+{% if role.is_active and not role.is_system and can_edit %}<details><summary>ویرایش نقش</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit"><input type="hidden" name="role_id" value="{{ role.pk }}"><label>نام</label><input name="name" value="{{ role.name }}" required>
+<fieldset><legend>مجموعه جدید مجوزها (انتخاب مجدد همه مجوزهای موردنظر)</legend>{% for permission in permissions %}{% if permission.scope == role.scope %}<label><input type="checkbox" name="permissions" value="{{ permission.code }}"> {{ permission.code }}</label><br>{% endif %}{% endfor %}</fieldset><button type="submit">ذخیره مجوزها</button></form></details>{% endif %}
+{% if role.is_active and not role.is_system and can_deactivate %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="deactivate"><input type="hidden" name="role_id" value="{{ role.pk }}"><button type="submit">غیرفعال‌سازی و لغو انتساب‌ها</button></form>{% endif %}
+</article>{% empty %}<p>نقشی وجود ندارد.</p>{% endfor %}</section>{% endif %}
+<p><a href="{% url 'identity:company_admin' %}">بازگشت به مدیریت شرکت</a></p></main></body></html>
