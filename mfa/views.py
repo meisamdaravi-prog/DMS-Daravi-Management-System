@@ -14,6 +14,7 @@ from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy,
 from .services import issue_otp, verify_otp
 from .crypto import otp_digest
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 from django.utils import timezone
@@ -130,7 +131,10 @@ def start_bale_link(request):
         messages.error(request, "برای اتصال بله، تأیید مجدد گذرواژه لازم است.")
         return redirect("mfa:security_settings")
     config = MFAChannelConfiguration.objects.filter(channel="bale", is_enabled=True).first()
-    if not config or not config.bot_username:
+    if (
+        not config or not config.is_enabled or not config.encrypted_bot_token
+        or not re.fullmatch(r"[A-Za-z0-9_]{5,32}", config.bot_username or "")
+    ):
         messages.error(request, "اتصال ربات بله هنوز توسط مدیر سامانه پیکربندی نشده است.")
         return redirect("mfa:security_settings")
     raw_token = secrets.token_urlsafe(24)
