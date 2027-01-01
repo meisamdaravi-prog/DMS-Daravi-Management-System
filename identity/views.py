@@ -113,18 +113,21 @@ def company_admin(request):
     except PermissionDenied:
         return HttpResponseForbidden("دسترسی شرکتی معتبر وجود ندارد.")
     company = context.company
-    if not (
+    can_view_memberships = has_permission(request.user, "membership.company.view", company=company)
+    can_invite = has_permission(request.user, "membership.company.invite", company=company)
+    can_manage_branches = has_permission(request.user, "branch.manage", company=company)
+    can_assign_roles = (
         has_permission(request.user, "role.assign", company=company)
-        or has_permission(request.user, "branch.manage", company=company)
-        or has_permission(request.user, "membership.company.invite", company=company)
-    ):
+        and has_permission(request.user, "role.view", company=company)
+    )
+    if not (can_view_memberships or can_invite or can_manage_branches or can_assign_roles):
         return HttpResponseForbidden("دسترسی مدیر شرکت لازم است.")
 
     branches = Branch.objects.filter(company=company).order_by("name")
     memberships = CompanyMembership.objects.filter(company=company).select_related("user").prefetch_related(
         "branch_memberships__branch", "role_assignments__role"
-    ).order_by("user__username")
-    roles = Role.objects.filter(company=company, is_active=True).order_by("scope", "name")
+    ).order_by("user__username") if can_view_memberships else CompanyMembership.objects.none()
+    roles = Role.objects.filter(company=company, is_active=True).order_by("scope", "name") if can_assign_roles else Role.objects.none()
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -143,10 +146,14 @@ def company_admin(request):
                 )
                 return render(request, "identity/company_admin.html", {
                     "branches": branches, "memberships": memberships, "roles": roles,
+                    "can_view_memberships": can_view_memberships, "can_invite": can_invite,
+                    "can_assign_roles": can_assign_roles, "can_manage_branches": can_manage_branches,
                     "invitation_token": token, "invitation": invitation,
                     "success": "دعوت ایجاد شد؛ این توکن فقط یک‌بار نمایش داده می‌شود.",
                 })
             if action == "assign":
+                if not (can_view_memberships and can_assign_roles):
+                    raise PermissionDenied
                 membership = get_object_or_404(CompanyMembership, pk=request.POST.get("membership_id"), company=company)
                 branch_membership = get_object_or_404(
                     BranchMembership,
@@ -191,12 +198,15 @@ def company_admin(request):
         except IntegrityError:
             return render(request, "identity/company_admin.html", {
                 "branches": branches, "memberships": memberships, "roles": roles,
+                "can_view_memberships": can_view_memberships, "can_invite": can_invite,
+                "can_assign_roles": can_assign_roles, "can_manage_branches": can_manage_branches,
                 "error": "اطلاعات تکراری یا ناسازگار است؛ هیچ تغییری ثبت نشد.",
             }, status=400)
 
     return render(request, "identity/company_admin.html", {
         "branches": branches, "memberships": memberships, "roles": roles,
-        "can_manage_branches": has_permission(request.user, "branch.manage", company=company),
+        "can_view_memberships": can_view_memberships, "can_invite": can_invite,
+        "can_assign_roles": can_assign_roles, "can_manage_branches": can_manage_branches,
     })
 
 
@@ -211,16 +221,17 @@ def branch_invite(request):
     except PermissionDenied:
         return HttpResponseForbidden("ابتدا شعبه مجاز را انتخاب کنید.")
 
+    can_view = has_permission(request.user, "membership.branch.view", branch=context.branch)
     can_invite = has_permission(request.user, "membership.branch.invite", branch=context.branch)
-    can_revoke = has_permission(request.user, "membership.branch.revoke", branch=context.branch)
-    if not (can_invite or can_revoke):
+    can_revoke = has_permission(request.user, "membership.branch.revoke", branch=context.branch) and can_view
+    if not (can_view or can_invite):
         return HttpResponseForbidden("مدیریت عضویت این شعبه مجاز نیست.")
 
     memberships = BranchMembership.objects.filter(
         branch=context.branch,
         status=BranchMembership.Status.ACTIVE,
         company_membership__status=CompanyMembership.Status.ACTIVE,
-    ).select_related("company_membership__user").order_by("company_membership__user__username")
+    ).select_related("company_membership__user").order_by("company_membership__user__username") if can_view else BranchMembership.objects.none()
 
     if request.method == "POST":
         action = request.POST.get("action", "invite")
@@ -240,7 +251,7 @@ def branch_invite(request):
                 )
                 return render(request, "identity/branch_invite.html", {
                     "token": token, "invitation": invitation, "branch": context.branch,
-                    "memberships": memberships, "can_invite": can_invite,
+                    "memberships": memberships, "can_view": can_view, "can_invite": can_invite,
                     "can_revoke": can_revoke, "current_user_id": request.user.pk,
                 })
             return HttpResponseForbidden("عملیات عضویت مجاز نیست.")
@@ -250,6 +261,7 @@ def branch_invite(request):
     return render(request, "identity/branch_invite.html", {
         "branch": context.branch,
         "memberships": memberships,
+        "can_view": can_view,
         "can_invite": can_invite,
         "can_revoke": can_revoke,
         "current_user_id": request.user.pk,
