@@ -42,8 +42,8 @@ class OTPServiceTests(TestCase):
 
     @patch("mfa.services._new_code", return_value="123456")
     def test_wrong_code_increments_attempts(self, mocked_code):
-        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa")
-        self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="000000", purpose="login_mfa"))
+        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa", binding="session-1")
+        self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="000000", purpose="login_mfa", binding="session-1"))
         challenge.refresh_from_db()
         self.assertEqual(challenge.failed_attempts, 1)
 
@@ -51,9 +51,9 @@ class OTPServiceTests(TestCase):
     def test_unverified_email_can_only_receive_destination_verification(self, mocked_code):
         self.address.is_verified = False
         self.address.save(update_fields=("is_verified",))
-        challenge = issue_otp(user=self.user, channel="email", purpose="verify_destination")
+        challenge = issue_otp(user=self.user, channel="email", purpose="verify_destination", binding="session-1")
         self.assertTrue(verify_otp(
-            challenge_id=challenge.pk, user=self.user, code="123456", purpose="verify_destination"
+            challenge_id=challenge.pk, user=self.user, code="123456", purpose="verify_destination", binding="session-1"
         ))
         self.address.refresh_from_db()
         self.assertTrue(self.address.is_verified)
@@ -67,7 +67,7 @@ class OTPServiceTests(TestCase):
     def test_expired_challenge_is_rejected(self, mocked_code):
         challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa")
         OTPChallenge.objects.filter(pk=challenge.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
-        self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa"))
+        self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa", binding="session-1"))
         challenge.refresh_from_db()
         self.assertEqual(challenge.status, OTPChallenge.Status.EXPIRED)
 
@@ -86,3 +86,44 @@ class OTPServiceTests(TestCase):
         )
         self.assertEqual(challenges[-1].status, OTPChallenge.Status.PENDING)
         self.assertTrue(all(challenge.pk for challenge in challenges))
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_login_challenge_requires_session_binding(self, mocked_code):
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            issue_otp(user=self.user, channel="email", purpose="login_mfa")
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_wrong_session_cannot_consume_challenge(self, mocked_code):
+        challenge = issue_otp(
+            user=self.user, channel="email", purpose="login_mfa", binding="session-1"
+        )
+        self.assertFalse(verify_otp(
+            challenge_id=challenge.pk, user=self.user, code="123456",
+            purpose="login_mfa", binding="session-2",
+        ))
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.failed_attempts, 0)
+        self.assertEqual(challenge.status, OTPChallenge.Status.PENDING)
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_non_six_digit_code_is_rejected_and_counts_as_attempt(self, mocked_code):
+        challenge = issue_otp(
+            user=self.user, channel="email", purpose="login_mfa", binding="session-1"
+        )
+        self.assertFalse(verify_otp(
+            challenge_id=challenge.pk, user=self.user, code="12345",
+            purpose="login_mfa", binding="session-1",
+        ))
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.failed_attempts, 1)
+
+    @patch("mfa.services._new_code", return_value="123456")
+    @patch("mfa.channels.email.send_otp", return_value=0)
+    def test_failed_email_delivery_cancels_challenge(self, mocked_send, mocked_code):
+        with self.assertRaises(Exception):
+            issue_otp(
+                user=self.user, channel="email", purpose="login_mfa", binding="session-1"
+            )
+        challenge = OTPChallenge.objects.latest("created_at")
+        self.assertEqual(challenge.status, OTPChallenge.Status.CANCELLED)
