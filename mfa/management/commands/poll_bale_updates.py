@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import time
 import uuid
 from datetime import timedelta
@@ -21,6 +22,7 @@ LEASE_SECONDS = 120
 MAX_POLL_TIMEOUT = 45
 API_TIMEOUT_MARGIN = 10
 RETRY_DELAY_SECONDS = 5
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -46,8 +48,13 @@ class Command(BaseCommand):
                         "getUpdates",
                         {"offset": cursor.next_offset, "limit": 100, "timeout": poll_timeout},
                         timeout=poll_timeout + API_TIMEOUT_MARGIN,
-                    ) or []
+                    )
+                    if updates is None:
+                        updates = []
+                    if not isinstance(updates, list):
+                        raise CommandError("Bale returned an invalid updates payload.")
                 except Exception as exc:
+                    logger.warning("Bale polling failed (%s); retrying without advancing cursor.", type(exc).__name__)
                     if once:
                         raise CommandError(
                             "Bale polling failed; check channel configuration and connectivity."
@@ -62,6 +69,11 @@ class Command(BaseCommand):
                     try:
                         self._process_update(update, owner_token=owner_token)
                     except Exception as exc:
+                        logger.warning(
+                            "Bale update processing failed for update %s (%s); cursor unchanged.",
+                            update.get("update_id") if isinstance(update, dict) else "unknown",
+                            type(exc).__name__,
+                        )
                         if once:
                             raise CommandError(
                                 "Bale update processing failed; the update was not acknowledged."
