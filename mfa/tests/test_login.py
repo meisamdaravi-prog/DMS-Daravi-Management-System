@@ -20,7 +20,7 @@ class LoginMFAFlowTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="mfa-login", email="mfa-login@example.com", password="StrongPassword123!"
         )
-        MFAChannelConfiguration.objects.create(channel="email", is_enabled=True)
+        MFAChannelConfiguration.objects.update_or_create(channel="email", defaults={"is_enabled": True})
         UserDeliveryAddress.objects.create(
             user=self.user, channel="email", address="mfa-login@example.com",
             is_active=True, is_verified=True, verified_at=timezone.now(),
