@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from mfa.management.commands.poll_bale_updates import Command
 from identity.access_models import AuditEvent
-from mfa.models import BaleLinkRequest, BaleWorkerLease, UserDeliveryAddress
+from mfa.models import BaleLinkRequest, BaleProcessedUpdate, BaleUpdateCursor, BaleWorkerLease, UserDeliveryAddress
 
 
 class BaleLinkWorkerTests(TestCase):
@@ -97,3 +97,40 @@ class BaleWorkerLeaseTests(TestCase):
         )
         with self.assertRaises(CommandError):
             command._renew_lease("worker-one")
+
+    def test_once_mode_releases_lease_after_transient_bale_api_failure(self):
+        command = Command()
+        with patch(
+            "mfa.management.commands.poll_bale_updates.call_bale",
+            side_effect=OSError("network unavailable"),
+        ):
+            with self.assertRaises(CommandError):
+                command.handle(once=True, poll_timeout=1)
+        lease = BaleWorkerLease.objects.get(pk=1)
+        self.assertEqual(lease.owner_token, "")
+        self.assertIsNone(lease.lease_expires_at)
+
+    def test_failed_audit_rolls_back_link_and_does_not_acknowledge_update(self):
+        user = get_user_model().objects.create_user(
+            username="bale-audit-failure", password="SafePassword123!"
+        )
+        raw_token = "audit-failure-token-with-enough-entropy"
+        BaleLinkRequest.objects.create(
+            user=user,
+            token_digest=hashlib.sha256(raw_token.encode()).hexdigest(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        update = {
+            "update_id": 303,
+            "message": {
+                "text": f"/start {raw_token}",
+                "chat": {"id": 9876543212, "type": "private"},
+                "from": {"id": 9876543212},
+            },
+        }
+        with patch.object(AuditEvent.objects, "create", side_effect=RuntimeError("audit unavailable")):
+            with self.assertRaises(RuntimeError):
+                Command()._process_update(update)
+        self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
+        self.assertFalse(BaleProcessedUpdate.objects.filter(update_id=303).exists())
+        self.assertFalse(BaleUpdateCursor.objects.filter(key="default").exists())
