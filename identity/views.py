@@ -24,7 +24,7 @@ from .access import (
 )
 from mfa.models import MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress, UserMFASettings
 from mfa.services import issue_otp
-from mfa.ip_throttle import request_client_ip
+from mfa.ip_throttle import enforce_ip_limit, request_client_ip
 from .access_models import (
     AuditEvent,
     BranchMembership,
@@ -40,6 +40,14 @@ def login_view(request):
             return redirect("identity:password_change")
         return redirect("identity:select_branch")
     form = AuthenticationForm(request, data=request.POST or None)
+    if request.method == "POST":
+        try:
+            enforce_ip_limit(
+                client_ip=request_client_ip(request), action="login_attempt", limit=30
+            )
+        except PermissionDenied:
+            form.add_error(None, "تعداد تلاش‌های ورود از این مبدأ بیش از حد مجاز است؛ ۱۵ دقیقه بعد تلاش کنید.")
+            return render(request, "identity/login.html", {"form": form, "next": request.GET.get("next", "")})
     if request.method == "POST" and form.is_valid():
         user = form.get_user()
         platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
