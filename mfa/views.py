@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import redirect, render
@@ -114,3 +115,48 @@ def update_user_mfa(request):
     settings_obj.save(update_fields=("is_enabled", "preferred_channel", "updated_at"))
     messages.success(request, "تنظیمات تأیید دومرحله‌ای ذخیره شد.")
     return redirect("mfa:security_settings")
+
+
+
+def login_challenge(request):
+    user_id = request.session.get("mfa_pending_user_id")
+    challenge_id = request.session.get("mfa_login_challenge_id")
+    channel = request.session.get("mfa_login_channel")
+    if not user_id or not challenge_id or not channel:
+        return redirect("identity:login")
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if user is None:
+        request.session.flush()
+        return redirect("identity:login")
+    if request.method == "POST":
+        if request.POST.get("action") == "resend":
+            try:
+                challenge = issue_otp(
+                    user=user, channel=channel, purpose="login_mfa",
+                    binding=request.session.session_key,
+                )
+                request.session["mfa_login_challenge_id"] = str(challenge.pk)
+                messages.success(request, "کد جدید ارسال شد.")
+            except Exception:
+                messages.error(request, "ارسال مجدد کد در حال حاضر ممکن نیست.")
+            return redirect("mfa:login_challenge")
+        if verify_otp(
+            challenge_id=challenge_id, user=user, code=request.POST.get("code", ""),
+            purpose="login_mfa", binding=request.session.session_key,
+        ):
+            next_url = request.session.pop("mfa_login_next", None)
+            for key in ("mfa_pending_user_id", "mfa_login_challenge_id", "mfa_login_channel"):
+                request.session.pop(key, None)
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            request.session.pop("active_branch_id", None)
+            if getattr(user, "force_password_change", False):
+                return redirect("identity:password_change")
+            if next_url and url_has_allowed_host_and_scheme(
+                next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+            ):
+                return redirect(next_url)
+            return redirect("identity:select_branch")
+        messages.error(request, "کد واردشده معتبر نیست یا مهلت آن پایان یافته است.")
+    return render(request, "mfa/login_challenge.html", {"channel": channel})
