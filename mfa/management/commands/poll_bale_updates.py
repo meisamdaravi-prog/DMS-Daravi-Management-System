@@ -136,12 +136,22 @@ class Command(BaseCommand):
                 raw_token = text.split(maxsplit=1)[1].strip()
                 if 20 <= len(raw_token) <= 128:
                     digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-                    link = BaleLinkRequest.objects.select_for_update().filter(
-                        token_digest=digest, consumed_at__isnull=True, expires_at__gt=timezone.now()
+                    link = BaleLinkRequest.objects.select_for_update().select_related("user").filter(
+                        token_digest=digest, consumed_at__isnull=True,
+                        expires_at__gt=timezone.now(), user__is_active=True,
                     ).first()
                     chat_id = chat.get("id")
                     sender_id = sender.get("id")
-                    if link and chat_id is not None and str(chat_id) == str(sender_id):
+                    valid_chat_id = (
+                        isinstance(chat_id, (int, str)) and not isinstance(chat_id, bool)
+                        and str(chat_id).isdigit() and 0 < int(chat_id) < 10**20
+                    )
+                    valid_sender = (
+                        isinstance(sender_id, (int, str)) and not isinstance(sender_id, bool)
+                        and str(sender_id).isdigit() and str(chat_id) == str(sender_id)
+                        and sender.get("is_bot") is not True
+                    )
+                    if link and valid_chat_id and valid_sender:
                         conflict = UserDeliveryAddress.objects.filter(
                             channel="bale", address=str(chat_id), is_active=True, is_verified=True
                         ).exclude(user=link.user).exists()
