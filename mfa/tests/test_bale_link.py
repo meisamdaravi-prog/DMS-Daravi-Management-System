@@ -272,7 +272,7 @@ class BaleWorkerLeaseTests(TestCase):
             with self.assertRaises(CommandError):
                 command.handle(once=True, poll_timeout=1)
         self.assertFalse(BaleProcessedUpdate.objects.exists())
-        self.assertFalse(BaleUpdateCursor.objects.exists())
+        self.assertEqual(BaleUpdateCursor.objects.get(key="default").next_offset, 0)
         lease = BaleWorkerLease.objects.get(pk=1)
         self.assertEqual(lease.owner_token, "")
         self.assertIsNone(lease.lease_expires_at)
