@@ -112,6 +112,7 @@ class Unit(models.Model):
         return self.name
 
     name = models.CharField(max_length=80, unique=True)
+    active = models.BooleanField(default=True)
 
 
 class Item(models.Model):
