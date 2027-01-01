@@ -1,0 +1,23 @@
+from django.core.exceptions import PermissionDenied
+from django.test import TestCase
+
+from mfa.ip_throttle import enforce_ip_limit
+from mfa.models import MFAIPThrottle
+
+
+class MFAIPThrottleTests(TestCase):
+    def test_limit_is_enforced_per_ip_and_action_without_storing_raw_ip(self):
+        ip = "203.0.113.17"
+        enforce_ip_limit(client_ip=ip, action="otp_send", limit=2)
+        enforce_ip_limit(client_ip=ip, action="otp_send", limit=2)
+        with self.assertRaises(PermissionDenied):
+            enforce_ip_limit(client_ip=ip, action="otp_send", limit=2)
+
+        enforce_ip_limit(client_ip="203.0.113.18", action="otp_send", limit=2)
+        bucket = MFAIPThrottle.objects.get(action="otp_send")
+        self.assertNotIn(ip, bucket.bucket_key)
+        self.assertEqual(bucket.request_count, 2)
+
+    def test_missing_ip_fails_closed(self):
+        with self.assertRaises(PermissionDenied):
+            enforce_ip_limit(client_ip="", action="otp_verify", limit=30)
