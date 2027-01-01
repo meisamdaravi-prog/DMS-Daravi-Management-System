@@ -2,7 +2,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [("mfa", "0002_user_and_platform_policy")]
+    dependencies = [("mfa", "0003_mfaipthrottle")]
 
     operations = [
         migrations.CreateModel(
