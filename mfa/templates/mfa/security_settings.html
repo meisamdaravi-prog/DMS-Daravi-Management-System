@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><meta charset="utf-8"><title>تنظیمات امنیت حساب</title>
 <body><main><h1>تنظیمات امنیت حساب</h1>
+{% if can_manage_channels %}<p><a href="{% url 'mfa:channel_configuration' %}">مدیریت کانال‌های OTP</a></p>{% endif %}
 {% for message in messages %}<p>{{ message }}</p>{% endfor %}
 <section><h2>ایمیل</h2><p>ایمیل فعلی: {{ email|default:"ثبت نشده" }}</p>
 <form method="post" action="{% url 'mfa:start_email_verification' %}">{% csrf_token %}<label>آدرس ایمیل</label><input type="email" name="email" value="{{ email }}" required><button type="submit">ارسال کد تأیید</button></form>
