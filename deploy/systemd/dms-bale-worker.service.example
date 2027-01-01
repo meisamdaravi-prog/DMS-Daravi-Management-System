@@ -9,7 +9,9 @@ User=dms
 Group=dms
 WorkingDirectory=/opt/dms/app
 EnvironmentFile=/etc/dms/dms.env
-ExecStart=/usr/bin/flock -n /run/lock/dms-bale-worker.lock /opt/dms/venv/bin/python manage.py poll_bale_updates
+RuntimeDirectory=dms-bale-worker
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/flock -n /run/dms-bale-worker/worker.lock /opt/dms/venv/bin/python manage.py poll_bale_updates
 Restart=always
 RestartSec=5
 TimeoutStopSec=60
@@ -19,7 +21,6 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/dms /var/log/dms
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
 [Install]
