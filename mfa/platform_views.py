@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpResponseForbidden
@@ -9,7 +10,7 @@ from identity.access import has_permission
 from identity.access_models import AuditEvent
 from .channels.bale import call_bale
 from .crypto import encrypt_secret
-from .models import MFAChannelConfiguration, MFAPlatformPolicy
+from .models import MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress
 
 
 @login_required
@@ -67,7 +68,22 @@ def channel_configuration(request):
         elif action == "save_policy":
             policy, _ = MFAPlatformPolicy.objects.get_or_create(pk=1)
             before = {"require_mfa": policy.require_mfa}
-            policy.require_mfa = request.POST.get("require_mfa") == "on"
+            require_mfa = request.POST.get("require_mfa") == "on"
+            if require_mfa:
+                enabled_channels = MFAChannelConfiguration.objects.filter(
+                    is_enabled=True, channel__in=("email", "bale")
+                ).values("channel")
+                covered_users = set(UserDeliveryAddress.objects.filter(
+                    is_active=True, is_verified=True, channel__in=enabled_channels
+                ).values_list("user_id", flat=True))
+                uncovered = get_user_model().objects.filter(is_active=True).exclude(pk__in=covered_users)
+                if uncovered.exists():
+                    messages.error(
+                        request,
+                        "سیاست سراسری فعال نشد؛ ابتدا برای تمام حساب‌های فعال، مقصد تأییدشده در یک کانال فعال ثبت کنید.",
+                    )
+                    return redirect("mfa:channel_configuration")
+            policy.require_mfa = require_mfa
             policy.updated_by = request.user
             policy.save(update_fields=("require_mfa", "updated_by", "updated_at"))
             AuditEvent.objects.create(
