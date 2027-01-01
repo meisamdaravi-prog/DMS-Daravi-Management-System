@@ -43,9 +43,19 @@ def start_email_verification(request):
     if not email or len(email) > 254:
         messages.error(request, "آدرس ایمیل معتبر وارد کنید.")
         return redirect("mfa:security_settings")
-    address, _ = UserDeliveryAddress.objects.update_or_create(
-        user=request.user, channel="email", defaults={"address": email, "is_verified": False, "verified_at": None, "is_active": True}
-    )
+    address = UserDeliveryAddress.objects.filter(
+        user=request.user, channel="email", is_active=True
+    ).first()
+    if address:
+        address.address = email
+        address.is_verified = False
+        address.verified_at = None
+        address.save(update_fields=("address", "is_verified", "verified_at", "updated_at"))
+    else:
+        UserDeliveryAddress.objects.create(
+            user=request.user, channel="email", address=email, is_active=True,
+            is_verified=False, verified_at=None,
+        )
     try:
         challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination")
     except Exception:
