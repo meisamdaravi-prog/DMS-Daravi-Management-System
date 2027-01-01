@@ -4,6 +4,16 @@ from django.db.models import Q
 
 
 class Company(models.Model):
+    singleton_key = models.PositiveSmallIntegerField(default=1, editable=False, unique=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(singleton_key=1),
+                name="accounting_company_singleton_key_one",
+            ),
+        ]
+
     def __str__(self):
         return self.name
 
@@ -102,6 +112,7 @@ class Unit(models.Model):
         return self.name
 
     name = models.CharField(max_length=80, unique=True)
+    active = models.BooleanField(default=True)
 
 
 class Item(models.Model):

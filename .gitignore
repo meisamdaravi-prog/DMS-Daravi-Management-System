@@ -8,3 +8,4 @@
 staticfiles/
 collected_static/
 media/
+private_media/

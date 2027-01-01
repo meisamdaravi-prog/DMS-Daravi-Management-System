@@ -1,7 +1,7 @@
 from .localization import tr_lazy
 from pathlib import Path
 from uuid import uuid4
-from django.core.files.storage import default_storage
+from .private_storage import private_file_storage
 from django.db import transaction
 from .models import Attachment, DocumentEvent, Journal, FinancialDocument, FiscalYear
 
@@ -22,7 +22,7 @@ def add_attachment(*, object_type, object_id, upload, actor, supersedes=None):
         raise ValueError(tr_lazy("فقط PDF و JPG پذیرفته می‌شود"))
     if supersedes and (supersedes.object_type != object_type or supersedes.object_id != object_id):
         raise ValueError(tr_lazy("نسخه قبلی متعلق به این سند نیست"))
-    reference = default_storage.save(f"documents/{year.pk}/{uuid4().hex}{suffix}", upload)
+    reference = private_file_storage().save(f"documents/{year.pk}/{uuid4().hex}{suffix}", upload)
     attachment = Attachment.objects.create(object_type=object_type, object_id=object_id,
         year=year, file_reference=reference, original_name=Path(upload.name).name,
         media_type="application/pdf" if suffix == ".pdf" else "image/jpeg",

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>مجوز اصلاح فاکتور فروش</title>
+<body><main><h1>مدیریت مجوز مستقل اصلاح فاکتور فروش</h1>
+{% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+<section><h2>صدور مجوز</h2><form method="post">{% csrf_token %}<input type="hidden" name="action" value="grant">
+<label>عضو و شعبه</label><select name="branch_membership_id" required>{% for membership in memberships %}<option value="{{ membership.pk }}">{{ membership.company_membership.user.username }} — {{ membership.branch.name }}</option>{% endfor %}</select>
+<button type="submit">صدور مجوز</button></form></section>
+<section><h2>مجوزهای فعال</h2>{% for grant in grants %}<div><span>{{ grant.branch_membership.company_membership.user.username }} — {{ grant.branch_membership.branch.name }}</span>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="grant_id" value="{{ grant.pk }}"><button type="submit">لغو</button></form></div>{% empty %}<p>مجوز فعالی وجود ندارد.</p>{% endfor %}</section>
+<p><a href="{% url 'identity:company_admin' %}">بازگشت</a></p></main></body></html>

@@ -26,7 +26,7 @@ class RevisionTests(TestCase):
         self.assertEqual((j.number,j.status),(1,"void"))
     def test_approved_cannot_edit(self):
         j=register_journal(**self.args,lines=self.lines)
-        transition_journal(j.pk,"approved","manager")
+        transition_journal(j.pk,"approved","approver")
         with self.assertRaises(ValueError):
             void_manual_journal(pk=j.pk,reason="اشتباه",actor="test")
     def test_window(self):

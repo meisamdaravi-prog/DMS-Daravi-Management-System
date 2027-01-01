@@ -1,13 +1,14 @@
 from .localization import tr_lazy
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import FileResponse
-from django.core.files.storage import default_storage
+from .private_storage import private_file_storage
 from django import forms
 from .models import FiscalYear, Branch, Account, Detail, Attachment, DocumentEvent, Journal, FinancialDocument, FiscalPeriod
 from .reports import ledger, trial
 from .corrections import register_correction
 from .attachments import add_attachment
 from .forms import JournalForm
+from identity.access import request_active_branch, company_aggregate_report, actor_reference_for_user
 
 class ReportFilter(forms.Form):
     year = forms.ModelChoiceField(label=tr_lazy("سال مالی"), queryset=FiscalYear.objects.all())
@@ -17,10 +18,15 @@ class ReportFilter(forms.Form):
 
 def financial_report(request):
     form = ReportFilter(request.GET or None)
+    branch = request_active_branch(request)
+    if branch is not None:
+        form.fields["branch"].queryset = Branch.objects.filter(pk=branch.pk)
     rows = []
     mode = request.GET.get("mode", "trial")
     if form.is_valid():
         d = form.cleaned_data
+        if branch is not None:
+            d["branch"] = branch
         if mode == "ledger":
             rows = ledger(year=d["year"], branch=d["branch"], account=d["account"], detail=d["detail"])
         else:
@@ -39,7 +45,7 @@ def attachment_add(request, kind, pk):
         if not upload:
             return render(request, "accounting/error.html", {"message":tr_lazy("فایل انتخاب نشده است")}, status=400)
         try:
-            add_attachment(object_type=kind, object_id=pk, upload=upload, actor="local-preview")
+            add_attachment(object_type=kind, object_id=pk, upload=upload, actor=actor_reference_for_user(request.user))
         except (ValueError, Journal.DoesNotExist, FinancialDocument.DoesNotExist) as exc:
             return render(request, "accounting/error.html", {"message":str(exc)}, status=400)
     if kind == "journal":
@@ -48,7 +54,7 @@ def attachment_add(request, kind, pk):
 
 def attachment_download(request, pk):
     attachment = get_object_or_404(Attachment, pk=pk)
-    return FileResponse(default_storage.open(attachment.file_reference, "rb"),
+    return FileResponse(private_file_storage().open(attachment.file_reference, "rb"),
                         as_attachment=True, filename=attachment.original_name)
 
 def correction_create(request, pk):
@@ -58,7 +64,7 @@ def correction_create(request, pk):
         d = form.cleaned_data
         try:
             journal = register_correction(original_id=pk, year=d["year"], period=d["period"],
-                date=d["date"], actor="local-preview", reason=d["description"],
+                date=d["date"], actor=actor_reference_for_user(request.user), reason=d["description"],
                 lines=[dict(account=d["debit_account"], debit=d["amount"], credit=0),
                        dict(account=d["credit_account"], debit=0, credit=d["amount"])])
             return redirect("accounting:journal_detail", pk=journal.pk)
@@ -69,7 +75,17 @@ def correction_create(request, pk):
 def financial_statements(request):
     from .financial_statements import statements
     form = ReportFilter(request.GET or None)
+    branch = request_active_branch(request)
+    if branch is not None:
+        form.fields["branch"].queryset = Branch.objects.filter(pk=branch.pk)
     result = None
     if form.is_valid():
-        result = statements(year=form.cleaned_data["year"], branch=form.cleaned_data["branch"])
+        result = statements(year=form.cleaned_data["year"], branch=branch or form.cleaned_data["branch"])
     return render(request, "accounting/statements.html", {"form":form,"result":result})
+
+def company_aggregate(request):
+    rows = company_aggregate_report(request.user, request.active_context.company)
+    return render(request, "accounting/company_aggregate.html", {
+        "company": request.active_context.company,
+        "rows": rows,
+    })

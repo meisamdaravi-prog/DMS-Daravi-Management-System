@@ -1,4 +1,5 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .appearance import theme_value
 
@@ -22,3 +23,22 @@ class AppearanceTests(TestCase):
         obj=preferences("local-preview")
         self.assertEqual((obj.theme,obj.font_size,obj.density),("gold","large","compact"))
         self.assertContains(self.client.get(reverse("accounting:dashboard")),'data-density="compact"')
+
+    @override_settings(DMS_ENFORCE_ACCESS_CONTROL=False)
+    def test_authenticated_users_have_isolated_appearance_preferences(self):
+        User=get_user_model()
+        first=User.objects.create_user(username="appearance-first",password="Test-Password-123!")
+        second=User.objects.create_user(username="appearance-second",password="Test-Password-123!")
+
+        self.client.force_login(first)
+        self.client.post(reverse("accounting:save_appearance"),{"theme":"gold","font_size":"large","density":"compact"})
+        self.assertContains(self.client.get(reverse("accounting:dashboard")),'data-theme="gold"')
+
+        self.client.force_login(second)
+        self.assertContains(self.client.get(reverse("accounting:dashboard")),'data-theme="cream"')
+        self.client.post(reverse("accounting:save_appearance"),{"theme":"gray","font_size":"small","density":"normal"})
+        self.assertContains(self.client.get(reverse("accounting:dashboard")),'data-theme="gray"')
+
+        from .appearance import theme_value
+        self.assertEqual(theme_value(f"user:{first.pk}"),"gold")
+        self.assertEqual(theme_value(f"user:{second.pk}"),"gray")

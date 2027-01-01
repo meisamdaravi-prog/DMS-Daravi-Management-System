@@ -5,6 +5,7 @@ from django.core.paginator import Paginator
 from .calendar import JalaliDateField
 from .models import FiscalYear, Branch, Account, Detail
 from .report_center import run_report
+from identity.access import request_active_branch
 
 MODES=[("trial",tr_lazy("تراز آزمایشی")),("journal",tr_lazy("دفتر روزنامه")),("ledger",tr_lazy("گردش کل، معین و تفصیلی")),
        ("party",tr_lazy("مانده طرف حساب")),("treasury",tr_lazy("گردش صندوق و بانک")),("pending",tr_lazy("اسناد در انتظار تأیید")),
@@ -26,10 +27,16 @@ class CenterForm(forms.Form):
 
 def center(request):
     form=CenterForm(request.GET or None)
+    branch=request_active_branch(request)
+    if branch is not None:
+        form.fields["branch"].queryset=Branch.objects.filter(pk=branch.pk)
     columns,rows=[],[]
     if form.is_valid():
         try:
-            columns,rows=run_report(**form.cleaned_data)
+            data=form.cleaned_data
+            if branch is not None:
+                data["branch"]=branch
+            columns,rows=run_report(**data)
         except ValueError as exc:
             form.add_error(None,str(exc))
     page=Paginator(rows,100).get_page(request.GET.get("page"))

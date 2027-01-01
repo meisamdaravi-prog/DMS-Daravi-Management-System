@@ -4,6 +4,7 @@ from django.shortcuts import render
 from .models import FiscalYear,Branch,Party
 from .calendar import JalaliDateField
 from .aging import invoice_balances
+from identity.access import request_active_branch
 
 class BalanceFilter(forms.Form):
     year=forms.ModelChoiceField(label=tr_lazy("سال مالی"),queryset=FiscalYear.objects.all())
@@ -13,5 +14,14 @@ class BalanceFilter(forms.Form):
 
 def balances_page(request):
     form=BalanceFilter(request.GET or None)
-    rows=invoice_balances(**form.cleaned_data) if form.is_valid() else []
+    branch=request_active_branch(request)
+    if branch is not None:
+        form.fields["branch"].queryset=Branch.objects.filter(pk=branch.pk)
+    if form.is_valid():
+        data=form.cleaned_data
+        if branch is not None:
+            data["branch"]=branch
+        rows=invoice_balances(**data)
+    else:
+        rows=[]
     return render(request,"accounting/aging.html",{"form":form,"rows":rows})

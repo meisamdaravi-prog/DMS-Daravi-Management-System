@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>انتخاب شعبه</title>
+<body><main><h1>انتخاب شعبه فعال</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if memberships %}
+<form method="post">{% csrf_token %}
+<label for="branch_id">شعبه</label>
+<select id="branch_id" name="branch_id" required>
+{% for membership in memberships %}<option value="{{ membership.branch_id }}">{{ membership.branch.name }}</option>{% endfor %}
+</select><button type="submit">ورود به شعبه</button></form>
+{% else %}<p>برای این حساب عضویت شعبه‌ای فعالی ثبت نشده است.</p>{% endif %}
+<p><a href="{% url 'identity:company_admin' %}">مدیریت شرکت</a></p>
+<form method="post" action="{% url 'identity:logout' %}">{% csrf_token %}<button type="submit">خروج</button></form>
+</main></body></html>

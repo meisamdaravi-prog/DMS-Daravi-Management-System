@@ -1,3 +1,4 @@
+from identity.access import actor_reference_for_user
 from .localization import tr_lazy
 from django.db import transaction
 from django import forms
@@ -5,7 +6,7 @@ from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import render, redirect, get_object_or_404
 from .calendar import JalaliDateField, jalali_text
-from .models import Company, Branch, FiscalYear, FiscalPeriod, Account, Detail, Party, Unit, Item, Warehouse, DocumentEvent
+from .models import Company, Branch, FiscalYear, FiscalPeriod, Account, Detail, Party, Unit, Item, DocumentEvent
 
 CATALOG = {
     "company":(Company,tr_lazy("شرکت"),["name","address"]),
@@ -15,9 +16,8 @@ CATALOG = {
     "account":(Account,tr_lazy("حساب"),["code","name","level","parent","category","is_treasury","active"]),
     "detail":(Detail,tr_lazy("تفصیلی"),["name","accounts","active"]),
     "party":(Party,tr_lazy("طرف حساب"),["code","name","active"]),
-    "unit":(Unit,tr_lazy("واحد"),["name"]),
+    "unit":(Unit,tr_lazy("واحد"),["name","active"]),
     "item":(Item,tr_lazy("کالا و خدمت"),["code","name","unit","active"]),
-    "warehouse":(Warehouse,tr_lazy("انبار"),["branch","name","active"]),
 }
 LABELS = {"name":tr_lazy("نام"),"code":tr_lazy("کد"),"address":tr_lazy("نشانی"),"company":tr_lazy("شرکت"),"active":tr_lazy("فعال"),
           "year":tr_lazy("سال مالی"),"starts_on":tr_lazy("تاریخ شروع"),"ends_on":tr_lazy("تاریخ پایان"),"closed":tr_lazy("بسته"),
@@ -67,6 +67,8 @@ def model_form(key):
                 validate_account_change(self.instance, data)
             if key == "detail":
                 validate_detail_change(self.instance, data)
+            if key == "item" and data.get("unit") and not data["unit"].active:
+                raise forms.ValidationError(tr_lazy("واحد غیرفعال برای ثبت کالای جدید قابل انتخاب نیست."))
             if key == "party" and self.instance.pk and data.get("active"):
                 if self.instance.detail_id and not self.instance.detail.active:
                     raise forms.ValidationError(tr_lazy("تفصیلی طرف حساب غیرفعال است."))
@@ -104,7 +106,7 @@ def catalog_edit(request, key, pk=None):
     form = model_form(key)(request.POST if request.method == "POST" else None, instance=instance)
     if request.method == "POST" and form.is_valid():
         obj = form.save()
-        DocumentEvent.objects.create(object_type=key,object_id=obj.pk,action="master_saved",actor_reference="local-preview",
+        DocumentEvent.objects.create(object_type=key,object_id=obj.pk,action="master_saved",actor_reference=actor_reference_for_user(request.user),
             details={"before":before,"after":snapshot(obj)} if snapshot else {})
         return redirect("accounting:catalog_list",key=key)
     return render(request,"accounting/form.html",{"form":form,"title":title})

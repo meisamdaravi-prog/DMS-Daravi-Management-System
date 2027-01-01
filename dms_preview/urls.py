@@ -1,3 +1,3 @@
 from django.urls import include, path
 
-urlpatterns = [path("", include("accounting.urls"))]
+urlpatterns = [path("identity/", include("identity.urls")), path("", include("accounting.urls"))]

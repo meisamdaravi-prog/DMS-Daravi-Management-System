@@ -22,7 +22,7 @@ class FinancialAcceptanceTests(TestCase):
         self.common=dict(year=self.year,period=self.period,branch=self.branch,date=self.year.starts_on,
                          actor="test",party=self.party,mapping=self.accounts)
     def approve(self,doc):
-        transition_journal(doc.journals.get().pk,"approved","test")
+        transition_journal(doc.journals.get().pk,"approved","approver")
     def test_sale_receipts_and_balances(self):
         sale=register_operation(**self.common,kind="sale",header_discount=100,
             items=[dict(item=self.item,quantity=2,unit_price=500,tax_rate=10)])

@@ -1,0 +1,23 @@
+{% extends "accounting/base.html" %}
+{% block content %}
+<section class="page-header">
+  <h1>گزارش تجمیعی شرکت</h1>
+  <p>{{ company.name }}</p>
+</section>
+<table>
+  <thead>
+    <tr><th>نوع سند</th><th>تعداد اسناد</th><th>جمع مبلغ (ریال)</th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+      <tr>
+        <td>{{ row.kind }}</td>
+        <td>{{ row.document_count }}</td>
+        <td>{{ row.total_amount|default:0 }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="3">داده‌ای برای نمایش وجود ندارد.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

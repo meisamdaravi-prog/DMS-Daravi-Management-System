@@ -3,11 +3,15 @@ from django.shortcuts import get_object_or_404, render
 from .models import Journal, JournalLine, FinancialDocument, FiscalYear
 from .services import official_lines
 from .report_views import history_context
+from identity.access import request_active_branch
 
 
 def dashboard(request):
     year = FiscalYear.objects.order_by("-starts_on").first()
+    branch = request_active_branch(request)
     journals = Journal.objects.select_related("branch", "year")
+    if branch is not None:
+        journals = journals.filter(branch=branch)
     if year:
         journals = journals.filter(year=year)
     return render(request, "accounting/dashboard.html", {
@@ -15,12 +19,16 @@ def dashboard(request):
         "recent": journals.order_by("-registered_at")[:10],
         "pending": journals.filter(status="registered").count(),
         "approved": journals.filter(status__in=["approved", "final"]).count(),
-        "operations": FinancialDocument.objects.count(),
+        "operations": (FinancialDocument.objects.filter(branch=branch).count() if branch is not None else FinancialDocument.objects.count()),
     })
 
 
 def journal_list(request):
-    rows = Journal.objects.select_related("year", "branch").order_by("-financial_date", "-number")
+    branch = request_active_branch(request)
+    rows = Journal.objects.select_related("year", "branch")
+    if branch is not None:
+        rows = rows.filter(branch=branch)
+    rows = rows.order_by("-financial_date", "-number")
     return render(request, "accounting/journals.html", {"rows": rows})
 
 
@@ -33,7 +41,10 @@ def journal_detail(request, pk):
 
 def trial_balance(request):
     year = get_object_or_404(FiscalYear, pk=request.GET["year"]) if request.GET.get("year", "").isdigit() else FiscalYear.objects.order_by("-starts_on").first()
+    branch = request_active_branch(request)
     lines = official_lines()
+    if branch is not None:
+        lines = lines.filter(journal__branch=branch)
     if year:
         lines = lines.filter(journal__year=year)
     else:
@@ -43,7 +54,11 @@ def trial_balance(request):
 
 
 def operations(request):
-    rows = FinancialDocument.objects.select_related("party", "branch", "year").order_by("-registered_at")
+    branch = request_active_branch(request)
+    rows = FinancialDocument.objects.select_related("party", "branch", "year")
+    if branch is not None:
+        rows = rows.filter(branch=branch)
+    rows = rows.order_by("-registered_at")
     return render(request, "accounting/operations.html", {"rows": rows})
 
 

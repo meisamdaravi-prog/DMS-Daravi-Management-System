@@ -41,6 +41,6 @@ DATABASES = {
         "PORT": database_port,
         "CONN_MAX_AGE": 0,
         "OPTIONS": {"sslmode": os.environ.get("DMS_TEST_DB_SSLMODE", "prefer")},
-        "TEST": {"NAME": database_name},
+        "TEST": {"NAME": os.environ.get("DMS_TEST_DATABASE_NAME", "test_dms_ci")},
     }
 }

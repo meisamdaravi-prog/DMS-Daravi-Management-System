@@ -28,7 +28,7 @@ class MasterTests(TestCase):
         r=Account.objects.create(code="2",name="درآمد",level=3,category="revenue")
         j=register_journal(year=y,period=p,branch=b,date=y.starts_on,actor="test",
             lines=[dict(account=a,debit=100,credit=0),dict(account=r,debit=0,credit=100)])
-        transition_journal(j.pk,"approved","test")
+        transition_journal(j.pk,"approved","approver")
         result=statements(year=y)
         self.assertEqual(result["profit"],100)
         self.assertEqual(result["difference"],0)

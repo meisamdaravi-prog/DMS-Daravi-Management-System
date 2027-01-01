@@ -34,21 +34,21 @@ class ChartLifecycleTests(TestCase):
         group=Account.objects.get(code="1")
         sales=self.sales
         for account in (group,sales):
-            with self.assertRaises(ValueError): delete_unused("account",account.pk)
+            with self.assertRaises(ValueError): delete_unused("account",account.pk,actor_reference="test:admin")
             self.assertFalse(self.account_form(account,active="").is_valid())
 
     def test_pending_posting_blocks_disable_and_structure_change(self):
         journal=self.journal()
         self.assertFalse(self.account_form(self.bank,active="").is_valid())
         self.assertFalse(self.account_form(self.bank,is_treasury="").is_valid())
-        transition_journal(journal.pk,"approved","test")
+        transition_journal(journal.pk,"approved","approver")
         transition_journal(journal.pk,"final","test")
         form=self.account_form(self.bank,active="")
         self.assertTrue(form.is_valid(),form.errors)
         form.save()
         self.bank.refresh_from_db()
         self.assertFalse(self.bank.active)
-        with self.assertRaises(ValueError): delete_unused("account",self.bank.pk)
+        with self.assertRaises(ValueError): delete_unused("account",self.bank.pk,actor_reference="test:admin")
         self.assertEqual(journal.lines.count(),2)
 
     def test_detail_link_with_history_cannot_be_removed(self):
@@ -73,8 +73,12 @@ class ChartLifecycleTests(TestCase):
         self.assertEqual(event.details["before"]["name"],"جدید")
         self.assertEqual(event.details["after"]["name"],"نام جدید")
         pk=account.pk
-        delete_unused("account",pk)
-        self.assertFalse(Account.objects.filter(pk=pk).exists())
+        delete_unused("account",pk,actor_reference="test:admin")
+        account.refresh_from_db()
+        self.assertFalse(account.active)
+        self.assertTrue(Account.objects.filter(pk=pk).exists())
+        event=DocumentEvent.objects.get(object_type="account",object_id=pk,action="master_deactivated")
+        self.assertEqual(event.actor_reference,"test:admin")
 
     def test_tree_search_includes_ancestors(self):
         response=self.client.get(reverse("accounting:catalog_list",args=["account"]),{"q":"بانک"})

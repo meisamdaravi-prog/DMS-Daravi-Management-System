@@ -5,6 +5,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from .calendar import JalaliDateField, jalali_text
 from .models import Account, Detail, Branch, FiscalYear, FiscalPeriod, Journal
 from .services import register_journal
+from identity.access import request_active_branch, actor_reference_for_user
 from .revisions import revise_manual_journal
 
 class HeaderForm(forms.Form):
@@ -36,6 +37,9 @@ def compose(request,pk=None,opening=False):
                            description=l.description) for l in journal.lines.order_by("pk")]
     bound=request.method=="POST"
     header=HeaderForm(request.POST if bound else None,initial=initial)
+    branch=request_active_branch(request)
+    if branch is not None:
+        header.fields["branch"].queryset=Branch.objects.filter(pk=branch.pk)
     lines=LinesFormSet(request.POST if bound else None,initial=line_initial,prefix="lines")
     if bound and header.is_valid() and lines.is_valid():
         h=header.cleaned_data
@@ -47,16 +51,16 @@ def compose(request,pk=None,opening=False):
                 if h["branch"].pk!=journal.branch_id or h["year"].pk!=journal.year_id or h["period"].pk!=journal.period_id:
                     raise ValueError(tr_lazy("شعبه و دوره سند قابل تغییر نیستند"))
                 result=revise_manual_journal(pk=journal.pk,date=h["date"],lines=rows,
-                    description=h["description"],actor="local-preview")
+                    description=h["description"],actor=actor_reference_for_user(request.user))
             elif opening:
                 from .period_closing import register_opening
                 if h["date"]!=h["year"].starts_on:
                     raise ValueError(tr_lazy("تاریخ افتتاحیه باید آغاز سال مالی باشد"))
                 result=register_opening(year=h["year"],period=h["period"],branch=h["branch"],
-                    lines=rows,description=h["description"] or tr_lazy("سند افتتاحیه"),actor="local-preview")
+                    lines=rows,description=h["description"] or tr_lazy("سند افتتاحیه"),actor=actor_reference_for_user(request.user))
             else:
                 result=register_journal(year=h["year"],period=h["period"],branch=h["branch"],
-                    date=h["date"],lines=rows,description=h["description"],actor="local-preview")
+                    date=h["date"],lines=rows,description=h["description"],actor=actor_reference_for_user(request.user))
             return redirect("accounting:journal_detail",pk=result.pk)
         except ValueError as exc:
             header.add_error(None,str(exc))

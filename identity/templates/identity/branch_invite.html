@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>مدیریت عضویت شعبه</title>
+<body><main><h1>مدیریت عضویت {{ branch.name }}</h1>
+{% if token %}<p>توکن دعوت (فقط یک‌بار نمایش داده می‌شود):</p><code>{{ token }}</code>{% endif %}
+{% if can_invite %}
+<section><h2>دعوت به شعبه</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="invite">
+<label>نوع شناسه</label><select name="identifier_type"><option value="email">ایمیل</option><option value="mobile">موبایل</option></select>
+<label>ایمیل یا موبایل</label><input name="identifier" required><button type="submit">ایجاد دعوت</button></form>
+</section>
+{% endif %}
+{% if can_view %}<section><h2>اعضای فعال شعبه</h2>
+<ul>
+{% for membership in memberships %}
+<li>{{ membership.company_membership.user.username }}
+{% if can_revoke and membership.company_membership.user_id != current_user_id %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="revoke">
+<input type="hidden" name="membership_id" value="{{ membership.pk }}">
+<button type="submit">لغو عضویت شعبه</button>
+</form>
+{% endif %}
+</li>
+{% empty %}<li>عضو فعالی در این شعبه ثبت نشده است.</li>{% endfor %}
+</ul>
+</section>{% else %}<p>مجوز مشاهده فهرست اعضای شعبه را ندارید.</p>{% endif %}
+</main></body></html>

@@ -23,7 +23,7 @@ class ClosingTests(TestCase):
             date=self.year.starts_on,lines=self.lines,actor="test")
         with self.assertRaises(ValueError): close_year(self.year.pk,"test")
         with self.assertRaises(ValueError): close_period(self.period.pk,"test")
-        transition_journal(j.pk,"approved","test")
+        transition_journal(j.pk,"approved","approver")
         transition_journal(j.pk,"final","test")
         close_year(self.year.pk,"test")
         self.year.refresh_from_db()
@@ -34,10 +34,10 @@ class ClosingTests(TestCase):
         from datetime import timedelta
         from .balances import balance_rows
         opening=register_opening(year=self.year,period=self.period,branch=self.branch,lines=self.lines,actor="test")
-        transition_journal(opening.pk,"approved","test")
+        transition_journal(opening.pk,"approved","approver")
         movement=register_journal(year=self.year,period=self.period,branch=self.branch,
             date=self.year.starts_on+timedelta(days=10),lines=self.lines,actor="test")
-        transition_journal(movement.pk,"approved","test")
+        transition_journal(movement.pk,"approved","approver")
         columns,rows=balance_rows(mode="trial",year=self.year,start=self.year.starts_on+timedelta(days=5))
         cash=next(row for row in rows if row[0]=="102")
         self.assertEqual(cash[2:],("100","0","100","0","200","0"))

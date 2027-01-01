@@ -1,3 +1,4 @@
+from identity.access import actor_reference_for_user
 from .localization import tr_lazy
 from django import forms
 from django.shortcuts import render,redirect
@@ -22,12 +23,16 @@ def posting_settings(request):
     company=Company.objects.first()
     if not company:
         return render(request,"accounting/error.html",{"message":tr_lazy("ابتدا شرکت را تعریف کنید")},status=400)
-    config,_=PostingDefaults.objects.get_or_create(company=company)
+    config=PostingDefaults.objects.filter(company=company).first()
     form=DefaultsForm(request.POST if request.method=="POST" else None,instance=config)
     if request.method=="POST" and form.is_valid():
-        form.save()
-        DocumentEvent.objects.create(object_type="posting_defaults",object_id=config.pk,
-            action="updated",actor_reference="local-preview")
+        defaults=form.save(commit=False)
+        defaults.company=company
+        defaults.save()
+        form.save_m2m()
+        DocumentEvent.objects.create(object_type="posting_defaults",object_id=defaults.pk,
+            action="created" if config is None else "updated",
+            actor_reference=actor_reference_for_user(request.user))
         return redirect("accounting:posting_settings")
     return render(request,"accounting/form.html",{"form":form,"title":tr_lazy("حساب‌های پیش‌فرض عملیات")})
 
