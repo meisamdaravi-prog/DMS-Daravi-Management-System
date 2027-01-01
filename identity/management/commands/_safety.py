@@ -1,12 +1,6 @@
-from django.db import connection
+from django.conf import settings
 
 
 def is_disposable_test_database():
-    name = str(connection.settings_dict.get("NAME", ""))
-    normalized = name.lower()
-    return (
-        name == ":memory:"
-        or normalized.startswith("file:memorydb")
-        or normalized.startswith("test_")
-        or normalized.endswith("_test")
-    )
+    """Only an explicitly selected test settings module may bypass production confirmation."""
+    return bool(getattr(settings, "DMS_TEST_MODE", False))
