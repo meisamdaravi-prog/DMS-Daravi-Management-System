@@ -173,7 +173,7 @@ def login_challenge(request):
             try:
                 challenge = issue_otp(
                     user=user, channel=channel, purpose="login_mfa",
-                    binding=request.session.session_key,
+                    binding=request.session.session_key, client_ip=request_client_ip(request),
                 )
                 request.session["mfa_login_challenge_id"] = str(challenge.pk)
                 messages.success(request, "کد جدید ارسال شد.")
@@ -183,6 +183,7 @@ def login_challenge(request):
         if verify_otp(
             challenge_id=challenge_id, user=user, code=request.POST.get("code", ""),
             purpose="login_mfa", binding=request.session.session_key,
+            client_ip=request_client_ip(request),
         ):
             next_url = request.session.pop("mfa_login_next", None)
             for key in ("mfa_pending_user_id", "mfa_login_challenge_id", "mfa_login_channel"):
