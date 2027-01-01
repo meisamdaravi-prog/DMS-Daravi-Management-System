@@ -23,7 +23,7 @@ from .access import (
     resolve_active_context,
 )
 from mfa.models import MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress, UserMFASettings
-from mfa.services import issue_otp
+from mfa.services import issue_otp\nfrom mfa.ip_throttle import request_client_ip
 from .access_models import (
     AuditEvent,
     BranchMembership,
