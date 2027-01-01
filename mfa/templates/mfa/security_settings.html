@@ -4,16 +4,16 @@
 {% if can_manage_channels %}<p><a href="{% url 'mfa:channel_configuration' %}">مدیریت کانال‌های OTP</a></p>{% endif %}
 {% for message in messages %}<p>{{ message }}</p>{% endfor %}
 <section><h2>ایمیل</h2><p>ایمیل فعلی: {{ email|default:"ثبت نشده" }}</p>
-<form method="post" action="{% url 'mfa:start_email_verification' %}">{% csrf_token %}<label>آدرس ایمیل</label><input type="email" name="email" value="{{ email }}" required><button type="submit">ارسال کد تأیید</button></form>
+<form method="post" action="{% url 'mfa:start_email_verification' %}">{% csrf_token %}<label>گذرواژه فعلی</label><input type="password" name="current_password" required autocomplete="current-password"><label>آدرس ایمیل</label><input type="email" name="email" value="{{ email }}" required><button type="submit">ارسال کد تأیید</button></form>
 {% if email_address and email_address.is_verified %}<p>وضعیت: تأییدشده</p>{% else %}<p>وضعیت: تأییدنشده</p><form method="post" action="{% url 'mfa:confirm_email_verification' %}">{% csrf_token %}<label>کد تأیید ایمیل</label><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required><button type="submit">تأیید ایمیل</button></form>{% endif %}</section>
 <section><h2>بله</h2><p>وضعیت: {% if bale_address and bale_address.is_verified %}متصل و تأییدشده{% else %}متصل نیست{% endif %}</p>
-<form method="post" action="{% url 'mfa:start_bale_link' %}">{% csrf_token %}<button type="submit">ایجاد پیوند اتصال ربات بله</button></form>
+<form method="post" action="{% url 'mfa:start_bale_link' %}">{% csrf_token %}<label>گذرواژه فعلی</label><input type="password" name="current_password" required autocomplete="current-password"><button type="submit">ایجاد پیوند اتصال ربات بله</button></form>
 {% if request.session.mfa_bale_link_url %}<p>پیوند اتصال: <a href="{{ request.session.mfa_bale_link_url }}">{{ request.session.mfa_bale_link_url }}</a></p>{% endif %}
 </section>
 
 <section><h2>تأیید دومرحله‌ای ورود</h2>
 {% if platform_requires_mfa %}<p>مدیر ارشد سامانه تأیید دومرحله‌ای را اجباری کرده است.</p>{% endif %}
-<form method="post" action="{% url 'mfa:update_user_mfa' %}">{% csrf_token %}
+<form method="post" action="{% url 'mfa:update_user_mfa' %}">{% csrf_token %}<label>گذرواژه فعلی</label><input type="password" name="current_password" required autocomplete="current-password">
 <label>روش ورود دومرحله‌ای</label><select name="preferred_channel"><option value="email" {% if user_mfa.preferred_channel == "email" %}selected{% endif %}>ایمیل</option><option value="bale" {% if user_mfa.preferred_channel == "bale" %}selected{% endif %}>بله</option></select>
 <label><input type="checkbox" name="enabled" {% if user_mfa.is_enabled %}checked{% endif %} {% if platform_requires_mfa %}disabled{% endif %}> فعال‌سازی OTP برای ورود</label>
 {% if platform_requires_mfa %}<input type="hidden" name="enabled" value="on">{% endif %}
