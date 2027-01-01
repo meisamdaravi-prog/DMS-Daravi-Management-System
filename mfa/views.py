@@ -7,6 +7,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from identity.access import has_permission
+from identity.access_models import AuditEvent
 from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .services import issue_otp, verify_otp
 from .ip_throttle import request_client_ip
@@ -96,6 +97,11 @@ def confirm_email_verification(request):
         client_ip=request_client_ip(request)
     ):
         request.session.pop("mfa_email_challenge", None)
+        AuditEvent.objects.create(
+            actor=request.user, action="mfa.destination.email.verified",
+            target_type="mfa_delivery_address", target_id="verified",
+            after={"channel": "email"},
+        )
         messages.success(request, "مالکیت ایمیل تأیید شد.")
     else:
         messages.error(request, "کد نامعتبر یا منقضی است.")
@@ -134,6 +140,7 @@ def update_user_mfa(request):
         messages.error(request, "برای تغییر تنظیمات OTP، گذرواژه فعلی را تأیید کنید.")
         return redirect("mfa:security_settings")
     settings_obj, _ = UserMFASettings.objects.get_or_create(user=request.user)
+    before = {"is_enabled": settings_obj.is_enabled, "preferred_channel": settings_obj.preferred_channel}
     platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
     enable = request.POST.get("enabled") == "on"
     if not enable and platform_policy and platform_policy.require_mfa:
@@ -151,6 +158,12 @@ def update_user_mfa(request):
     settings_obj.is_enabled = enable
     settings_obj.preferred_channel = channel
     settings_obj.save(update_fields=("is_enabled", "preferred_channel", "updated_at"))
+    AuditEvent.objects.create(
+        actor=request.user, action="mfa.user_settings.updated",
+        target_type="mfa_user_settings", target_id=str(settings_obj.pk),
+        before=before,
+        after={"is_enabled": settings_obj.is_enabled, "preferred_channel": settings_obj.preferred_channel},
+    )
     messages.success(request, "تنظیمات تأیید دومرحله‌ای ذخیره شد.")
     return redirect("mfa:security_settings")
 
