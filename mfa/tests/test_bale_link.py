@@ -8,7 +8,7 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from mfa.management.commands.poll_bale_updates import Command
-from mfa.models import BaleLinkRequest, BaleWorkerLease, UserDeliveryAddress
+from identity.access_models import AuditEvent\nfrom mfa.models import BaleLinkRequest, BaleWorkerLease, UserDeliveryAddress
 
 
 class BaleLinkWorkerTests(TestCase):
@@ -37,6 +37,9 @@ class BaleLinkWorkerTests(TestCase):
         link.refresh_from_db()
         self.assertIsNotNone(link.consumed_at)
         self.assertEqual(send.call_count, 1)
+        event = AuditEvent.objects.get(action="mfa.destination.bale.linked")
+        self.assertEqual(event.target_type, "mfa_delivery_address")
+        self.assertEqual(event.target_id, str(destination.pk))
 
     def test_group_message_cannot_link_chat(self):
         user = get_user_model().objects.create_user(username="bale-group-user", password="SafePassword123!")
@@ -73,3 +76,23 @@ class BaleWorkerLeaseTests(TestCase):
         self.assertTrue(command._acquire_lease("worker-one"))
         with self.assertRaises(CommandError):
             command._renew_lease("worker-two")
+
+    def test_expired_worker_lease_can_be_recovered_by_new_worker(self):
+        command = Command()
+        self.assertTrue(command._acquire_lease("worker-one"))
+        BaleWorkerLease.objects.filter(pk=1).update(
+            lease_expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        self.assertTrue(command._acquire_lease("worker-two"))
+        with self.assertRaises(CommandError):
+            command._renew_lease("worker-one")
+        command._release_lease("worker-two")
+
+    def test_expired_owner_cannot_renew_lease_without_reacquiring(self):
+        command = Command()
+        self.assertTrue(command._acquire_lease("worker-one"))
+        BaleWorkerLease.objects.filter(pk=1).update(
+            lease_expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        with self.assertRaises(CommandError):
+            command._renew_lease("worker-one")
