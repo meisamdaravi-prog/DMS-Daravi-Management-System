@@ -112,3 +112,15 @@ class MFAPlatformPolicy(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(id=1), name="mfa_platform_policy_singleton")]
+
+
+class MFAIPThrottle(models.Model):
+    """Fixed-window, database-backed IP throttle; stores no raw IP address."""
+    bucket_key = models.CharField(max_length=64, unique=True)
+    action = models.CharField(max_length=24)
+    window_started_at = models.DateTimeField()
+    request_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("action", "window_started_at"), name="mfa_ip_throttle_cleanup_idx")]
