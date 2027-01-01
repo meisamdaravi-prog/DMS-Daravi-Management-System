@@ -1,12 +1,26 @@
 from datetime import date
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from accounting.models import Company, Branch, FiscalYear, FiscalPeriod, Account, Detail, Party, Unit, Item
 
 class Command(BaseCommand):
-    help = "Create sample business data for local preview."
+    help = "Create sample business data for an explicitly enabled local preview."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--allow-local-preview", action="store_true")
+
     @transaction.atomic
     def handle(self, *args, **options):
+        if (
+            not options["allow_local_preview"]
+            or not settings.DEBUG
+            or getattr(settings, "DMS_ENFORCE_ACCESS_CONTROL", True)
+        ):
+            raise CommandError(
+                "Refusing to seed demo data. This command requires --allow-local-preview, "
+                "DEBUG=True and DMS_ENFORCE_ACCESS_CONTROL=False."
+            )
         company, _ = Company.objects.get_or_create(name="شرکت نمونه")
         Branch.objects.get_or_create(company=company, code="001", defaults={"name":"مرکزی"})
         year, _ = FiscalYear.objects.get_or_create(name="۱۴۰۵", defaults={"starts_on":date(2026,3,21),"ends_on":date(2027,3,20)})
