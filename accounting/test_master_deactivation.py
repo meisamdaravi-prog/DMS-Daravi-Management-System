@@ -26,3 +26,14 @@ class MasterDeactivationTests(TestCase):
         account.refresh_from_db()
         self.assertFalse(account.active)
         self.assertTrue(Account.objects.filter(pk=account.pk).exists())
+
+    def test_unit_is_deactivated_and_cannot_be_physically_deleted(self):
+        unit = Unit.objects.create(name="Archived unit")
+        self.assertTrue(delete_unused("unit", unit.pk, actor_reference="test-actor"))
+        unit.refresh_from_db()
+        self.assertFalse(unit.active)
+        self.assertTrue(Unit.objects.filter(pk=unit.pk).exists())
+        event = DocumentEvent.objects.get(
+            object_type="unit", object_id=unit.pk, action="master_deactivated"
+        )
+        self.assertEqual(event.actor_reference, "test-actor")
