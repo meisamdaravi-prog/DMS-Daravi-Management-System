@@ -8,6 +8,7 @@ from identity.access import assign_role, create_custom_role, has_permission
 from identity.access_models import (
     BranchMembership,
     CompanyMembership,
+    Permission,
     Role,
     RoleAssignment,
     RolePermission,
@@ -105,7 +106,7 @@ class MembershipVisibilityTests(TestCase):
             scope=Role.Scope.BRANCH, is_system=False,
         )
         RolePermission.objects.bulk_create([
-            RolePermission(role=invite_role, permission=__import__("identity.access_models", fromlist=["Permission"]).Permission.objects.get(code="membership.branch.invite"))
+            RolePermission(role=invite_role, permission=Permission.objects.get(code="membership.branch.invite"))
         ])
         RoleAssignment.objects.create(
             company_membership=inviter_company, branch_membership=inviter_branch, role=invite_role
@@ -116,7 +117,6 @@ class MembershipVisibilityTests(TestCase):
             company=cls.company, code="branch-manage-only", name="Branch Manage Only",
             scope=Role.Scope.COMPANY, is_system=False,
         )
-        from identity.access_models import Permission
         RolePermission.objects.bulk_create([
             RolePermission(role=manage_role, permission=Permission.objects.get(code="branch.manage"))
         ])
