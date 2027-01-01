@@ -34,7 +34,7 @@ class ChartLifecycleTests(TestCase):
         group=Account.objects.get(code="1")
         sales=self.sales
         for account in (group,sales):
-            with self.assertRaises(ValueError): delete_unused("account",account.pk)
+            with self.assertRaises(ValueError): delete_unused("account",account.pk,actor_reference="test:admin")
             self.assertFalse(self.account_form(account,active="").is_valid())
 
     def test_pending_posting_blocks_disable_and_structure_change(self):
@@ -48,7 +48,7 @@ class ChartLifecycleTests(TestCase):
         form.save()
         self.bank.refresh_from_db()
         self.assertFalse(self.bank.active)
-        with self.assertRaises(ValueError): delete_unused("account",self.bank.pk)
+        with self.assertRaises(ValueError): delete_unused("account",self.bank.pk,actor_reference="test:admin")
         self.assertEqual(journal.lines.count(),2)
 
     def test_detail_link_with_history_cannot_be_removed(self):
