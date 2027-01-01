@@ -10,6 +10,7 @@ from identity.access import has_permission
 from identity.access_models import AuditEvent
 from .channels.bale import call_bale
 from .crypto import encrypt_secret
+from .services import all_active_users_have_mfa_destination
 from .models import MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress
 
 
@@ -70,14 +71,7 @@ def channel_configuration(request):
             before = {"require_mfa": policy.require_mfa}
             require_mfa = request.POST.get("require_mfa") == "on"
             if require_mfa:
-                enabled_channels = MFAChannelConfiguration.objects.filter(
-                    is_enabled=True, channel__in=("email", "bale")
-                ).values("channel")
-                covered_users = UserDeliveryAddress.objects.filter(
-                    is_active=True, is_verified=True, channel__in=enabled_channels
-                ).values("user_id")
-                uncovered = get_user_model().objects.filter(is_active=True).exclude(pk__in=covered_users)
-                if uncovered.exists():
+                if not all_active_users_have_mfa_destination():
                     messages.error(
                         request,
                         "سیاست سراسری فعال نشد؛ ابتدا برای تمام حساب‌های فعال، مقصد تأییدشده در یک کانال فعال ثبت کنید.",
