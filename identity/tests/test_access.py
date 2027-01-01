@@ -157,6 +157,15 @@ class AccessControlTests(TestCase):
             )
 
     def test_company_admin_can_create_custom_role_only_from_assignable_permissions(self):
+        admin_branch_membership = BranchMembership.objects.create(
+            company_membership=self.admin_membership,
+            branch=self.branch_a,
+        )
+        RoleAssignment.objects.create(
+            company_membership=self.admin_membership,
+            branch_membership=admin_branch_membership,
+            role=Role.objects.get(company=self.company, code="sales_operator"),
+        )
         role = create_custom_role(
             actor=self.company_admin,
             company=self.company,
