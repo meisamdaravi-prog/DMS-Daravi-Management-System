@@ -45,7 +45,7 @@ class IdentityAccessMiddleware(MiddlewareMixin):
     def process_view(self, request, view_func, view_args, view_kwargs):
         if not getattr(settings, "DMS_ENFORCE_ACCESS_CONTROL", True):
             return None
-        if request.path.startswith(("/identity/", "/static/", "/media/", "/admin/")) or request.path == "/mfa/login/challenge/":
+        if request.path.startswith(("/identity/", "/mfa/", "/static/", "/media/", "/admin/")):
             return None
 
         route = getattr(getattr(request, "resolver_match", None), "url_name", None)
