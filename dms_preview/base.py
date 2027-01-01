@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "identity.apps.IdentityConfig",
+    "mfa.apps.MFAConfig",
     "accounting",
 ]
 
@@ -98,6 +99,21 @@ CSRF_COOKIE_SAMESITE = "Lax"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
+
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.environ.get("DMS_EMAIL_HOST", "127.0.0.1")
+EMAIL_PORT = int(os.environ.get("DMS_EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("DMS_EMAIL_USERNAME", "")
+EMAIL_HOST_PASSWORD = os.environ.get("DMS_EMAIL_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("DMS_EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = False
+DMS_EMAIL_FROM = os.environ.get("DMS_EMAIL_FROM", "otp@daravi.ir")
+
+# MFA secrets are deliberately external to source control and must be set in production.
+DMS_OTP_TTL_SECONDS = int(os.environ.get("DMS_OTP_TTL_SECONDS", "300"))
+DMS_OTP_MAX_ATTEMPTS = int(os.environ.get("DMS_OTP_MAX_ATTEMPTS", "5"))
+DMS_OTP_PEPPER = os.environ.get("DMS_OTP_PEPPER", "")
+DMS_MFA_ENCRYPTION_SECRET = os.environ.get("DMS_MFA_ENCRYPTION_SECRET", "")
 
 # Enable only behind a trusted proxy that overwrites this header.
 if env_bool("DMS_TRUST_X_FORWARDED_PROTO", False):

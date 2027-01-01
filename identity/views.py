@@ -22,6 +22,9 @@ from .access import (
     has_permission,
     resolve_active_context,
 )
+from mfa.models import MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress, UserMFASettings
+from mfa.services import issue_otp
+from mfa.ip_throttle import enforce_ip_limit, request_client_ip
 from .access_models import (
     AuditEvent,
     BranchMembership,
@@ -37,16 +40,58 @@ def login_view(request):
             return redirect("identity:password_change")
         return redirect("identity:select_branch")
     form = AuthenticationForm(request, data=request.POST or None)
+    if request.method == "POST":
+        try:
+            enforce_ip_limit(
+                client_ip=request_client_ip(request), action="login_attempt", limit=30
+            )
+        except PermissionDenied:
+            form.add_error(None, "تعداد تلاش‌های ورود از این مبدأ بیش از حد مجاز است؛ ۱۵ دقیقه بعد تلاش کنید.")
+            return render(request, "identity/login.html", {"form": form, "next": request.GET.get("next", "")})
     if request.method == "POST" and form.is_valid():
         user = form.get_user()
-        login(request, user)
-        request.session.pop("active_branch_id", None)
-        if getattr(user, "force_password_change", False):
-            return redirect("identity:password_change")
-        next_url = request.POST.get("next") or request.GET.get("next")
-        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-            return redirect(next_url)
-        return redirect("identity:select_branch")
+        platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
+        user_policy = UserMFASettings.objects.filter(user=user, is_enabled=True).first()
+        require_mfa = bool((platform_policy and platform_policy.require_mfa) or user_policy)
+        if require_mfa:
+            channel = user_policy.preferred_channel if user_policy else ""
+            destinations = UserDeliveryAddress.objects.filter(
+                user=user, is_active=True, is_verified=True,
+                channel__in=("email", "bale"),
+            )
+            if channel:
+                destinations = destinations.filter(channel=channel)
+            destination = destinations.filter(
+                channel__in=MFAChannelConfiguration.objects.filter(is_enabled=True).values("channel")
+            ).first()
+            if destination is None:
+                form.add_error(None, "برای این حساب مقصد تأییدشده OTP در دسترس نیست؛ با مدیر سامانه تماس بگیرید.")
+            else:
+                try:
+                    request.session.cycle_key()
+                    challenge = issue_otp(
+                        user=user, channel=destination.channel, purpose="login_mfa",
+                        binding=request.session.session_key, client_ip=request_client_ip(request),
+                    )
+                    request.session["mfa_pending_user_id"] = user.pk
+                    request.session["mfa_login_challenge_id"] = str(challenge.pk)
+                    request.session["mfa_login_channel"] = destination.channel
+                    next_url = request.POST.get("next") or request.GET.get("next")
+                    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                        request.session["mfa_login_next"] = next_url
+                    request.session.set_expiry(600)
+                    return redirect("mfa:login_challenge")
+                except Exception:
+                    form.add_error(None, "ارسال کد تأیید انجام نشد؛ امکان ورود وجود ندارد. لطفاً بعداً تلاش کنید.")
+        else:
+            login(request, user)
+            request.session.pop("active_branch_id", None)
+            if getattr(user, "force_password_change", False):
+                return redirect("identity:password_change")
+            next_url = request.POST.get("next") or request.GET.get("next")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                return redirect(next_url)
+            return redirect("identity:select_branch")
     return render(request, "identity/login.html", {"form": form, "next": request.GET.get("next", "")})
 
 
@@ -125,7 +170,7 @@ def company_admin(request):
 
     branches = Branch.objects.filter(company=company).order_by("name")
     memberships = CompanyMembership.objects.filter(company=company).select_related("user").prefetch_related(
-        "branch_memberships__branch", "role_assignments__role"
+        "branch_memberships__branch", "role_assignments__role", "user__mfa_delivery_addresses"
     ).order_by("user__username") if can_view_memberships else CompanyMembership.objects.none()
     roles = Role.objects.filter(company=company, is_active=True).order_by("scope", "name") if can_assign_roles else Role.objects.none()
 

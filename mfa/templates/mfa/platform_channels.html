@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><title>مدیریت کانال‌های OTP</title>
+<body><main><h1>مدیریت کانال‌های OTP</h1>
+{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+<section><h2>ایمیل</h2><p>فرستنده از تنظیمات محیطی DMS خوانده می‌شود.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_email"><label><input type="checkbox" name="email_enabled" {% if email.is_enabled %}checked{% endif %}> فعال‌سازی Email OTP</label><button type="submit">ذخیره</button></form></section>
+<section><h2>بله</h2><p>وضعیت Token: {% if bale_token_configured %}ذخیره‌شده (مخفی){% else %}ثبت‌نشده{% endif %}</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_bale"><label>Bot Token</label><input type="password" name="bot_token" autocomplete="new-password" placeholder="برای حفظ Token فعلی خالی بگذارید"><label>نام کاربری Bot</label><input name="bot_username" value="{{ bale.bot_username }}" required><label><input type="checkbox" name="bale_enabled" {% if bale.is_enabled %}checked{% endif %}> فعال‌سازی Bale OTP</label><button type="submit">ذخیره تنظیمات</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="test_bale"><button type="submit">آزمون اتصال Bot</button></form></section>
+<section><h2>سیاست سراسری MFA</h2><p>توجه: پیش از اجباری‌سازی، برای همه کاربران مشمول یک مقصد تأییدشده و یک کانال فعال فراهم کنید؛ در غیر این صورت ورود آن کاربران متوقف می‌شود.</p><form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_policy"><label><input type="checkbox" name="require_mfa" {% if policy.require_mfa %}checked{% endif %}> اجباری‌سازی OTP برای همه کاربران</label><button type="submit">ذخیره سیاست</button></form></section>\n<section><h2>پیامک</h2><p>به‌زودی — فعلاً غیرفعال است.</p></section>
+<p><a href="{% url 'mfa:security_settings' %}">بازگشت به تنظیمات امنیت حساب</a></p>
+</main></body></html>

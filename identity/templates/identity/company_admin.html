@@ -17,6 +17,7 @@
 {% if can_view_memberships %}<section><h2>عضویت‌ها و نقش‌های شعبه</h2>
 {% for membership in memberships %}
 <article><h3>{{ membership.user.username }}</h3>
+{% for destination in membership.user.mfa_delivery_addresses.all %}{% if destination.channel == "bale" and destination.is_active %}<p>شناسه بله (Chat ID): {{ destination.address }} — {% if destination.is_verified %}تأییدشده{% else %}تأییدنشده{% endif %}</p>{% endif %}{% endfor %}
 {% if membership.status == "active" %}<form method="post" action="{% url 'identity:company_membership_revoke' %}">{% csrf_token %}<input type="hidden" name="membership_id" value="{{ membership.pk }}"><button type="submit">لغو عضویت شرکت</button></form>{% endif %}
 {% for bm in membership.branch_memberships.all %}
 <p>{{ bm.branch.name }} — {{ bm.status }}</p>
