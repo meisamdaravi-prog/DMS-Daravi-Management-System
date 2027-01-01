@@ -70,3 +70,36 @@ class MFAPlatformAuditTests(TestCase):
         self.assertEqual(event.before, {"require_mfa": False})
         self.assertEqual(event.after, {"require_mfa": True})
         self.assertEqual(event.actor, self.user)
+
+    @patch("mfa.platform_views.has_permission", return_value=True)
+    def test_invalid_bale_token_is_rejected_without_storage(self, mocked_permission):
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save_bale",
+                "bot_token": "https://attacker.example/token",
+                "bot_username": "dms_test_bot",
+                "bale_enabled": "on",
+            },
+        )
+        self.assertRedirects(response, self.url)
+        config = MFAChannelConfiguration.objects.get(channel="bale")
+        self.assertFalse(config.encrypted_bot_token)
+        self.assertFalse(config.is_enabled)
+        self.assertFalse(AuditEvent.objects.filter(action="mfa.channel.bale.updated").exists())
+
+    @patch("mfa.platform_views.has_permission", return_value=True)
+    def test_invalid_bale_username_is_rejected_without_storage(self, mocked_permission):
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save_bale",
+                "bot_token": "",
+                "bot_username": "https://evil.example",
+                "bale_enabled": "on",
+            },
+        )
+        self.assertRedirects(response, self.url)
+        config = MFAChannelConfiguration.objects.get(channel="bale")
+        self.assertFalse(config.is_enabled)
+        self.assertFalse(config.bot_username)
