@@ -73,9 +73,9 @@ def channel_configuration(request):
                 enabled_channels = MFAChannelConfiguration.objects.filter(
                     is_enabled=True, channel__in=("email", "bale")
                 ).values("channel")
-                covered_users = set(UserDeliveryAddress.objects.filter(
+                covered_users = UserDeliveryAddress.objects.filter(
                     is_active=True, is_verified=True, channel__in=enabled_channels
-                ).values_list("user_id", flat=True))
+                ).values("user_id")
                 uncovered = get_user_model().objects.filter(is_active=True).exclude(pk__in=covered_users)
                 if uncovered.exists():
                     messages.error(
