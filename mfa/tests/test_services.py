@@ -61,11 +61,11 @@ class OTPServiceTests(TestCase):
     def test_disabled_channel_rejects_issue(self):
         MFAChannelConfiguration.objects.filter(channel="email").update(is_enabled=False)
         with self.assertRaises(PermissionDenied):
-            issue_otp(user=self.user, channel="email", purpose="login_mfa")
+            issue_otp(user=self.user, channel="email", purpose="login_mfa", binding="session-1")
 
     @patch("mfa.services._new_code", return_value="123456")
     def test_expired_challenge_is_rejected(self, mocked_code):
-        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa")
+        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa", binding="session-1")
         OTPChallenge.objects.filter(pk=challenge.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
         self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa", binding="session-1"))
         challenge.refresh_from_db()
@@ -127,3 +127,21 @@ class OTPServiceTests(TestCase):
             )
         challenge = OTPChallenge.objects.latest("created_at")
         self.assertEqual(challenge.status, OTPChallenge.Status.CANCELLED)
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_five_wrong_attempts_lock_challenge(self, mocked_code):
+        challenge = issue_otp(
+            user=self.user, channel="email", purpose="login_mfa", binding="session-1"
+        )
+        for _ in range(5):
+            self.assertFalse(verify_otp(
+                challenge_id=challenge.pk, user=self.user, code="000000",
+                purpose="login_mfa", binding="session-1",
+            ))
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.failed_attempts, 5)
+        self.assertEqual(challenge.status, OTPChallenge.Status.LOCKED)
+        self.assertFalse(verify_otp(
+            challenge_id=challenge.pk, user=self.user, code="123456",
+            purpose="login_mfa", binding="session-1",
+        ))
