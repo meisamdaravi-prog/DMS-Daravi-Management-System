@@ -1,0 +1,10 @@
+from django.urls import path
+from . import views
+
+app_name = "mfa"
+urlpatterns = [
+    path("security/", views.security_settings, name="security_settings"),
+    path("email/verify/start/", views.start_email_verification, name="start_email_verification"),
+    path("email/verify/confirm/", views.confirm_email_verification, name="confirm_email_verification"),
+    path("bale/link/start/", views.start_bale_link, name="start_bale_link"),
+]
