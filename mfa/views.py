@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from identity.access import has_permission
 from .models import BaleLinkRequest, MFAChannelConfiguration, UserDeliveryAddress
 from .services import issue_otp, verify_otp
 from .crypto import otp_digest
@@ -25,6 +26,7 @@ def security_settings(request):
         "bale_address": addresses.filter(channel="bale").first(),
         "email_enabled": bool(channels.get("email") and channels["email"].is_enabled),
         "bale_enabled": bool(channels.get("bale") and channels["bale"].is_enabled),
+        "can_manage_channels": has_permission(request.user, "platform.security_policy.manage"),
     })
 
 
