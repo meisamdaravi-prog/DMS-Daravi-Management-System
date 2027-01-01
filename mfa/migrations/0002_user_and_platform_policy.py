@@ -3,6 +3,18 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def seed_mfa_defaults(apps, schema_editor):
+    ChannelConfig = apps.get_model("mfa", "MFAChannelConfiguration")
+    PlatformPolicy = apps.get_model("mfa", "MFAPlatformPolicy")
+    for channel in ("email", "bale", "sms"):
+        ChannelConfig.objects.get_or_create(channel=channel, defaults={"is_enabled": False})
+    PlatformPolicy.objects.get_or_create(pk=1, defaults={"require_mfa": False})
+
+
+def noop_reverse(apps, schema_editor):
+    pass
+
+
 class Migration(migrations.Migration):
     dependencies = [("mfa", "0001_initial"), migrations.swappable_dependency(settings.AUTH_USER_MODEL)]
     operations = [
@@ -26,4 +38,5 @@ class Migration(migrations.Migration):
                 ("user", models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name="mfa_settings", to=settings.AUTH_USER_MODEL)),
             ],
         ),
+        migrations.RunPython(seed_mfa_defaults, noop_reverse),
     ]
