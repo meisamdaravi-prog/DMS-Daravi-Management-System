@@ -32,9 +32,11 @@ def issue_otp(*, user, channel, purpose, binding=None):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
     if not MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists():
         raise PermissionDenied("این کانال ارسال در حال حاضر فعال نیست.")
-    address_query = UserDeliveryAddress.objects.filter(user=user, channel=channel, is_active=True)
-    if purpose != "verify_destination":
-        address_query = address_query.filter(is_verified=True)
+    address_query = UserDeliveryAddress.objects.filter(user=user, channel=channel)
+    if purpose == "verify_destination":
+        address_query = address_query.filter(is_verified=False).order_by("-created_at")
+    else:
+        address_query = address_query.filter(is_active=True, is_verified=True)
     address = address_query.first()
     if not address:
         raise PermissionDenied("برای این روش، مقصد قابل استفاده‌ای به حساب متصل نیست.")
@@ -102,16 +104,21 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None):
             challenge.save(update_fields=("failed_attempts", "status"))
             return False
         if purpose == "verify_destination":
-            if UserDeliveryAddress.objects.filter(
+            target = UserDeliveryAddress.objects.select_for_update().filter(
+                user=user, channel=challenge.channel, address=challenge.destination, is_verified=False
+            ).order_by("-created_at").first()
+            if target is None or UserDeliveryAddress.objects.filter(
                 channel=challenge.channel, address=challenge.destination,
                 is_active=True, is_verified=True,
             ).exclude(user=user).exists():
                 return False
-            updated = UserDeliveryAddress.objects.filter(
-                user=user, channel=challenge.channel, address=challenge.destination, is_active=True
-            ).update(is_verified=True, verified_at=now)
-            if not updated:
-                return False
+            UserDeliveryAddress.objects.filter(
+                user=user, channel=challenge.channel, is_active=True
+            ).exclude(pk=target.pk).update(is_active=False)
+            target.is_active = True
+            target.is_verified = True
+            target.verified_at = now
+            target.save(update_fields=("is_active", "is_verified", "verified_at", "updated_at"))
         challenge.status = OTPChallenge.Status.CONSUMED
         challenge.consumed_at = now
         challenge.save(update_fields=("status", "consumed_at"))
