@@ -10,7 +10,6 @@ from identity.access import has_permission
 from identity.access_models import AuditEvent
 from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .services import issue_otp, verify_otp
-from .ip_throttle import request_client_ip
 from .crypto import otp_digest
 import hashlib
 import secrets
@@ -78,7 +77,7 @@ def start_email_verification(request):
                 is_verified=False, verified_at=None,
             )
     try:
-        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination", client_ip=request_client_ip(request))
+        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination")
     except Exception:
         messages.error(request, "ارسال کد تأیید ایمیل انجام نشد؛ تنظیمات سرویس را بررسی کنید.")
         return redirect("mfa:security_settings")
@@ -94,7 +93,6 @@ def confirm_email_verification(request):
     code = request.POST.get("code", "")
     if challenge_id and verify_otp(
         challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination",
-        client_ip=request_client_ip(request)
     ):
         request.session.pop("mfa_email_challenge", None)
         verified_address = UserDeliveryAddress.objects.filter(
@@ -133,6 +131,11 @@ def start_bale_link(request):
     request.session["mfa_bale_link_request"] = str(link.pk)
     request.session["mfa_bale_link_digest"] = link.token_digest
     request.session["mfa_bale_link_url"] = f"https://ble.ir/{config.bot_username}?start={raw_token}"
+    AuditEvent.objects.create(
+        actor=request.user, action="mfa.destination.bale.link_requested",
+        target_type="mfa_bale_link_request", target_id=str(link.pk),
+        after={"channel": "bale", "expires_at": link.expires_at.isoformat()},
+    )
     messages.success(request, "پیوند اتصال بله ایجاد شد و ۱۰ دقیقه اعتبار دارد.")
     return redirect("mfa:security_settings")
 
@@ -190,7 +193,7 @@ def login_challenge(request):
             try:
                 challenge = issue_otp(
                     user=user, channel=channel, purpose="login_mfa",
-                    binding=request.session.session_key, client_ip=request_client_ip(request),
+                    binding=request.session.session_key,
                 )
                 request.session["mfa_login_challenge_id"] = str(challenge.pk)
                 messages.success(request, "کد جدید ارسال شد.")
@@ -200,7 +203,6 @@ def login_challenge(request):
         if verify_otp(
             challenge_id=challenge_id, user=user, code=request.POST.get("code", ""),
             purpose="login_mfa", binding=request.session.session_key,
-            client_ip=request_client_ip(request),
         ):
             next_url = request.session.pop("mfa_login_next", None)
             for key in ("mfa_pending_user_id", "mfa_login_challenge_id", "mfa_login_channel"):
