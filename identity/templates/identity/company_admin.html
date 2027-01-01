@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><meta charset="utf-8"><title>مدیریت شرکت</title>
 <body><main><h1>مدیریت شرکت و عضویت‌ها</h1>
+<p><a href="{% url 'identity:role_management' %}">مدیریت نقش‌های سفارشی</a> | <a href="{% url 'identity:sales_invoice_edit_access' %}">مجوز اصلاح فاکتور فروش</a></p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if success %}<p>{{ success }}</p>{% endif %}
 {% if invitation_token %}<section><h2>توکن دعوت (فقط همین بار نمایش داده می‌شود)</h2><code>{{ invitation_token }}</code></section>{% endif %}
@@ -16,6 +17,7 @@
 {% if can_view_memberships %}<section><h2>عضویت‌ها و نقش‌های شعبه</h2>
 {% for membership in memberships %}
 <article><h3>{{ membership.user.username }}</h3>
+{% if membership.status == "active" %}<form method="post" action="{% url 'identity:company_membership_revoke' %}">{% csrf_token %}<input type="hidden" name="membership_id" value="{{ membership.pk }}"><button type="submit">لغو عضویت شرکت</button></form>{% endif %}
 {% for bm in membership.branch_memberships.all %}
 <p>{{ bm.branch.name }} — {{ bm.status }}</p>
 {% if bm.status == "active" and can_assign_roles %}
