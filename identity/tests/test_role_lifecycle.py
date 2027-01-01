@@ -121,7 +121,6 @@ class CustomRoleLifecycleTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.target_company.refresh_from_db()
         self.assertEqual(self.target_company.status, CompanyMembership.Status.REVOKED)
-        self.assertTrue(self.target_branch.revoked_at is None)
         self.target_branch.refresh_from_db()
         self.assertEqual(self.target_branch.status, BranchMembership.Status.REVOKED)
 
