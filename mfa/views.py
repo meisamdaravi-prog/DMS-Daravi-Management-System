@@ -97,9 +97,13 @@ def confirm_email_verification(request):
         client_ip=request_client_ip(request)
     ):
         request.session.pop("mfa_email_challenge", None)
+        verified_address = UserDeliveryAddress.objects.filter(
+            user=request.user, channel="email", is_active=True, is_verified=True
+        ).first()
         AuditEvent.objects.create(
             actor=request.user, action="mfa.destination.email.verified",
-            target_type="mfa_delivery_address", target_id="verified",
+            target_type="mfa_delivery_address",
+            target_id=str(verified_address.pk) if verified_address else "unknown",
             after={"channel": "email"},
         )
         messages.success(request, "مالکیت ایمیل تأیید شد.")
