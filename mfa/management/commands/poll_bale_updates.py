@@ -144,11 +144,13 @@ class Command(BaseCommand):
                     sender_id = sender.get("id")
                     valid_chat_id = (
                         isinstance(chat_id, (int, str)) and not isinstance(chat_id, bool)
-                        and str(chat_id).isdigit() and 0 < int(chat_id) < 10**20
+                        and str(chat_id).isdigit() and len(str(chat_id)) <= 20
+                        and 0 < int(chat_id) < 10**20
                     )
                     valid_sender = (
                         isinstance(sender_id, (int, str)) and not isinstance(sender_id, bool)
-                        and str(sender_id).isdigit() and str(chat_id) == str(sender_id)
+                        and str(sender_id).isdigit() and len(str(sender_id)) <= 20
+                        and str(chat_id) == str(sender_id)
                         and sender.get("is_bot") is not True
                     )
                     if link and valid_chat_id and valid_sender:
