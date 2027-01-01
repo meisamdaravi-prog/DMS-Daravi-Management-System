@@ -2,12 +2,13 @@ import secrets
 import uuid
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .crypto import constant_time_digest_match, otp_digest
-from .models import OTPChallenge, UserDeliveryAddress
+from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress
 
 OTP_TTL_SECONDS = 300
 MAX_ATTEMPTS = 5
@@ -29,6 +30,8 @@ def _binding_digest(binding):
 def issue_otp(*, user, channel, purpose, binding=None):
     if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
+    if not MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists():
+        raise PermissionDenied("این کانال ارسال در حال حاضر فعال نیست.")
     address_query = UserDeliveryAddress.objects.filter(
         user=user, channel=channel, is_active=True
     )
@@ -52,7 +55,7 @@ def issue_otp(*, user, channel, purpose, binding=None):
     challenge = OTPChallenge(
         id=challenge_id, user=user, purpose=purpose, channel=channel,
         destination=address.address, code_digest=otp_digest(user.pk, purpose, challenge_id, code),
-        expires_at=now + timedelta(seconds=OTP_TTL_SECONDS),
+        expires_at=now + timedelta(seconds=getattr(settings, "DMS_OTP_TTL_SECONDS", OTP_TTL_SECONDS)),
         binding_digest=_binding_digest(binding),
     )
     with transaction.atomic():
@@ -82,7 +85,7 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None):
             challenge.status = OTPChallenge.Status.EXPIRED
             challenge.save(update_fields=("status",))
             return False
-        if challenge.failed_attempts >= MAX_ATTEMPTS:
+        if challenge.failed_attempts >= getattr(settings, "DMS_OTP_MAX_ATTEMPTS", MAX_ATTEMPTS):
             challenge.status = OTPChallenge.Status.LOCKED
             challenge.save(update_fields=("status",))
             return False
@@ -91,7 +94,7 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None):
         candidate = otp_digest(user.pk, purpose, challenge.pk, str(code).strip())
         if not constant_time_digest_match(challenge.code_digest, candidate):
             challenge.failed_attempts += 1
-            if challenge.failed_attempts >= MAX_ATTEMPTS:
+            if challenge.failed_attempts >= getattr(settings, "DMS_OTP_MAX_ATTEMPTS", MAX_ATTEMPTS):
                 challenge.status = OTPChallenge.Status.LOCKED
             challenge.save(update_fields=("failed_attempts", "status"))
             return False
