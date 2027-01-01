@@ -1,0 +1,60 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ImproperlyConfigured
+from django.http import HttpResponseForbidden
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from identity.access import has_permission
+from .channels.bale import call_bale
+from .crypto import encrypt_secret
+from .models import MFAChannelConfiguration
+
+
+@login_required
+def channel_configuration(request):
+    if not has_permission(request.user, "platform.security_policy.manage"):
+        return HttpResponseForbidden("مجوز مدیریت سیاست امنیتی سامانه لازم است.")
+    email, _ = MFAChannelConfiguration.objects.get_or_create(channel="email")
+    bale, _ = MFAChannelConfiguration.objects.get_or_create(channel="bale")
+    sms, _ = MFAChannelConfiguration.objects.get_or_create(channel="sms", defaults={"is_enabled": False})
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "save_email":
+            email.is_enabled = request.POST.get("email_enabled") == "on"
+            email.updated_by = request.user
+            email.save(update_fields=("is_enabled", "updated_by", "updated_at"))
+            messages.success(request, "وضعیت کانال ایمیل ذخیره شد.")
+        elif action == "save_bale":
+            token = request.POST.get("bot_token", "").strip()
+            username = request.POST.get("bot_username", "").strip().lstrip("@")
+            if token:
+                if len(token) < 20:
+                    messages.error(request, "Bot Token واردشده معتبر به نظر نمی‌رسد.")
+                    return redirect("mfa:channel_configuration")
+                bale.encrypted_bot_token = encrypt_secret(token)
+            if username:
+                bale.bot_username = username
+            bale.is_enabled = request.POST.get("bale_enabled") == "on" and bool(bale.encrypted_bot_token) and bool(bale.bot_username)
+            bale.updated_by = request.user
+            bale.save(update_fields=("encrypted_bot_token", "bot_username", "is_enabled", "updated_by", "updated_at"))
+            messages.success(request, "تنظیمات ربات بله ذخیره شد؛ Token دوباره نمایش داده نمی‌شود.")
+        elif action == "test_bale":
+            if not bale.encrypted_bot_token:
+                messages.error(request, "ابتدا Bot Token را ذخیره کنید.")
+            else:
+                try:
+                    result = call_bale("getMe")
+                    messages.success(request, f"اتصال ربات بله موفق بود: {result.get('username', 'Bot')}")
+                except Exception:
+                    messages.error(request, "ارتباط با Bot API بله برقرار نشد؛ Token و دسترسی شبکه را بررسی کنید.")
+        else:
+            return HttpResponseForbidden("عملیات نامعتبر است.")
+        # SMS remains unavailable in this release, regardless of submitted form values.
+        sms.is_enabled = False
+        sms.save(update_fields=("is_enabled", "updated_at"))
+        return redirect("mfa:channel_configuration")
+    return render(request, "mfa/platform_channels.html", {
+        "email": email, "bale": bale, "sms": sms,
+        "bale_token_configured": bool(bale.encrypted_bot_token),
+    })
