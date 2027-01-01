@@ -130,29 +130,30 @@ def start_bale_link(request):
     if not request.user.check_password(request.POST.get("current_password", "")):
         messages.error(request, "برای اتصال بله، تأیید مجدد گذرواژه لازم است.")
         return redirect("mfa:security_settings")
-    config = MFAChannelConfiguration.objects.filter(channel="bale", is_enabled=True).first()
-    if (
-        not config or not config.is_enabled or not config.encrypted_bot_token
-        or not re.fullmatch(r"[A-Za-z0-9_]{5,32}", config.bot_username or "")
-    ):
-        messages.error(request, "اتصال ربات بله هنوز توسط مدیر سامانه پیکربندی نشده است.")
-        return redirect("mfa:security_settings")
-    raw_token = secrets.token_urlsafe(24)
-    now = timezone.now()
-    BaleLinkRequest.objects.filter(user=request.user, consumed_at__isnull=True).update(consumed_at=now)
-    link = BaleLinkRequest.objects.create(
-        user=request.user,
-        token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
-        expires_at=now + timedelta(minutes=10),
-    )
-    request.session["mfa_bale_link_request"] = str(link.pk)
-    request.session["mfa_bale_link_digest"] = link.token_digest
-    request.session["mfa_bale_link_url"] = f"https://ble.ir/{config.bot_username}?start={raw_token}"
-    AuditEvent.objects.create(
-        actor=request.user, action="mfa.destination.bale.link_requested",
-        target_type="mfa_bale_link_request", target_id=str(link.pk),
-        after={"channel": "bale", "expires_at": link.expires_at.isoformat()},
-    )
+    with transaction.atomic():
+        config = MFAChannelConfiguration.objects.select_for_update().filter(channel="bale", is_enabled=True).first()
+        if (
+            not config or not config.encrypted_bot_token
+            or not re.fullmatch(r"[A-Za-z0-9_]{5,32}", config.bot_username or "")
+        ):
+            messages.error(request, "اتصال ربات بله هنوز توسط مدیر سامانه پیکربندی نشده است.")
+            return redirect("mfa:security_settings")
+        raw_token = secrets.token_urlsafe(24)
+        now = timezone.now()
+        BaleLinkRequest.objects.filter(user=request.user, consumed_at__isnull=True).update(consumed_at=now)
+        link = BaleLinkRequest.objects.create(
+            user=request.user,
+            token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+            expires_at=now + timedelta(minutes=10),
+        )
+        request.session["mfa_bale_link_request"] = str(link.pk)
+        request.session["mfa_bale_link_digest"] = link.token_digest
+        request.session["mfa_bale_link_url"] = f"https://ble.ir/{config.bot_username}?start={raw_token}"
+        AuditEvent.objects.create(
+            actor=request.user, action="mfa.destination.bale.link_requested",
+            target_type="mfa_bale_link_request", target_id=str(link.pk),
+            after={"channel": "bale", "expires_at": link.expires_at.isoformat()},
+        )
     messages.success(request, "پیوند اتصال بله ایجاد شد و ۱۰ دقیقه اعتبار دارد.")
     return redirect("mfa:security_settings")
 
@@ -163,31 +164,34 @@ def update_user_mfa(request):
     if not request.user.check_password(request.POST.get("current_password", "")):
         messages.error(request, "برای تغییر تنظیمات OTP، گذرواژه فعلی را تأیید کنید.")
         return redirect("mfa:security_settings")
-    settings_obj, _ = UserMFASettings.objects.get_or_create(user=request.user)
-    before = {"is_enabled": settings_obj.is_enabled, "preferred_channel": settings_obj.preferred_channel}
-    platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
-    enable = request.POST.get("enabled") == "on"
-    if not enable and platform_policy and platform_policy.require_mfa:
-        messages.error(request, "مدیر ارشد سامانه احراز هویت دومرحله‌ای را اجباری کرده است.")
-        return redirect("mfa:security_settings")
-    channel = request.POST.get("preferred_channel", "email")
-    if enable:
-        address = UserDeliveryAddress.objects.filter(
-            user=request.user, channel=channel, is_active=True, is_verified=True
-        ).first()
-        config = MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists()
-        if not address or not config or channel not in ("email", "bale"):
-            messages.error(request, "برای فعال‌سازی، ابتدا یک مقصد تأییدشده در کانال فعال انتخاب کنید.")
+    with transaction.atomic():
+        policy = MFAPlatformPolicy.objects.select_for_update().filter(pk=1).first()
+        settings_obj, _ = UserMFASettings.objects.select_for_update().get_or_create(user=request.user)
+        before = {"is_enabled": settings_obj.is_enabled, "preferred_channel": settings_obj.preferred_channel}
+        enable = request.POST.get("enabled") == "on"
+        if not enable and policy and policy.require_mfa:
+            messages.error(request, "مدیر ارشد سامانه احراز هویت دومرحله‌ای را اجباری کرده است.")
             return redirect("mfa:security_settings")
-    settings_obj.is_enabled = enable
-    settings_obj.preferred_channel = channel
-    settings_obj.save(update_fields=("is_enabled", "preferred_channel", "updated_at"))
-    AuditEvent.objects.create(
-        actor=request.user, action="mfa.user_settings.updated",
-        target_type="mfa_user_settings", target_id=str(settings_obj.pk),
-        before=before,
-        after={"is_enabled": settings_obj.is_enabled, "preferred_channel": settings_obj.preferred_channel},
-    )
+        channel = request.POST.get("preferred_channel", "email")
+        if enable:
+            config = MFAChannelConfiguration.objects.select_for_update().filter(
+                channel=channel, is_enabled=True
+            ).exists()
+            address = UserDeliveryAddress.objects.select_for_update().filter(
+                user=request.user, channel=channel, is_active=True, is_verified=True
+            ).first()
+            if not address or not config or channel not in ("email", "bale"):
+                messages.error(request, "برای فعال‌سازی، ابتدا یک مقصد تأییدشده در کانال فعال انتخاب کنید.")
+                return redirect("mfa:security_settings")
+        settings_obj.is_enabled = enable
+        settings_obj.preferred_channel = channel
+        settings_obj.save(update_fields=("is_enabled", "preferred_channel", "updated_at"))
+        AuditEvent.objects.create(
+            actor=request.user, action="mfa.user_settings.updated",
+            target_type="mfa_user_settings", target_id=str(settings_obj.pk),
+            before=before,
+            after={"is_enabled": settings_obj.is_enabled, "preferred_channel": settings_obj.preferred_channel},
+        )
     messages.success(request, "تنظیمات تأیید دومرحله‌ای ذخیره شد.")
     return redirect("mfa:security_settings")
 
