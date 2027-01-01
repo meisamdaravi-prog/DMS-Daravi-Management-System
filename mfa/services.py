@@ -3,12 +3,14 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db.models import F
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .crypto import constant_time_digest_match, otp_digest
-from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress
+from .models import MFAChannelConfiguration, MFAIPThrottle, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .ip_throttle import enforce_ip_limit
 
 OTP_TTL_SECONDS = 300
@@ -128,3 +130,26 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None, client_ip=Non
         challenge.consumed_at = now
         challenge.save(update_fields=("status", "consumed_at"))
         return True
+
+
+def all_active_users_have_mfa_destination():
+    """Check readiness using the actual preferred channel of MFA-enabled users."""
+    User = get_user_model()
+    enabled_channels = MFAChannelConfiguration.objects.filter(
+        is_enabled=True, channel__in=("email", "bale")
+    ).values("channel")
+    covered_users = UserDeliveryAddress.objects.filter(
+        is_active=True, is_verified=True, channel__in=enabled_channels
+    ).values("user_id")
+    uncovered_without_preference = User.objects.filter(
+        is_active=True
+    ).exclude(mfa_settings__is_enabled=True).exclude(pk__in=covered_users).exists()
+    uncovered_preferred = UserMFASettings.objects.filter(
+        is_enabled=True, user__is_active=True
+    ).exclude(
+        user__mfa_delivery_addresses__channel=F("preferred_channel"),
+        user__mfa_delivery_addresses__is_active=True,
+        user__mfa_delivery_addresses__is_verified=True,
+        user__mfa_delivery_addresses__channel__in=enabled_channels,
+    ).exists()
+    return not (uncovered_without_preference or uncovered_preferred)
