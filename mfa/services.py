@@ -8,7 +8,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .crypto import constant_time_digest_match, otp_digest
-from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress\nfrom .ip_throttle import enforce_ip_limit
+from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress
+from .ip_throttle import enforce_ip_limit
 
 OTP_TTL_SECONDS = 300
 MAX_ATTEMPTS = 5
@@ -28,7 +29,9 @@ def _binding_digest(binding):
 
 
 def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
-    if client_ip:\n        enforce_ip_limit(client_ip=client_ip, action="otp_send", limit=10)\n    if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
+    if client_ip:
+        enforce_ip_limit(client_ip=client_ip, action="otp_send", limit=10)
+    if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
     if not MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists():
         raise PermissionDenied("این کانال ارسال در حال حاضر فعال نیست.")
