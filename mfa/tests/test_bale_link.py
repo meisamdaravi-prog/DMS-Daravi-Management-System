@@ -262,3 +262,17 @@ class BaleWorkerLeaseTests(TestCase):
             command._process_update({"message": {}})
         self.assertFalse(BaleProcessedUpdate.objects.exists())
         self.assertFalse(BaleUpdateCursor.objects.exists())
+
+    def test_invalid_updates_batch_is_rejected_and_lease_released(self):
+        command = Command()
+        with patch(
+            "mfa.management.commands.poll_bale_updates.call_bale",
+            return_value={"unexpected": "object"},
+        ):
+            with self.assertRaises(CommandError):
+                command.handle(once=True, poll_timeout=1)
+        self.assertFalse(BaleProcessedUpdate.objects.exists())
+        self.assertFalse(BaleUpdateCursor.objects.exists())
+        lease = BaleWorkerLease.objects.get(pk=1)
+        self.assertEqual(lease.owner_token, "")
+        self.assertIsNone(lease.lease_expires_at)
