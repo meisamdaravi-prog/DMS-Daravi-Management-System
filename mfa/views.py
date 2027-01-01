@@ -5,7 +5,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from identity.access import has_permission
-from .models import BaleLinkRequest, MFAChannelConfiguration, UserDeliveryAddress
+from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress, UserMFASettings
 from .services import issue_otp, verify_otp
 from .crypto import otp_digest
 import hashlib
@@ -19,8 +19,12 @@ from django.conf import settings
 def security_settings(request):
     addresses = UserDeliveryAddress.objects.filter(user=request.user, is_active=True)
     channels = {item.channel: item for item in MFAChannelConfiguration.objects.all()}
+    user_mfa, _ = UserMFASettings.objects.get_or_create(user=request.user)
+    platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
     return render(request, "mfa/security_settings.html", {
         "addresses": addresses,
+        "user_mfa": user_mfa,
+        "platform_requires_mfa": bool(platform_policy and platform_policy.require_mfa),
         "email": request.user.email,
         "email_address": addresses.filter(channel="email").first(),
         "bale_address": addresses.filter(channel="bale").first(),
@@ -84,4 +88,29 @@ def start_bale_link(request):
     request.session["mfa_bale_link_digest"] = link.token_digest
     request.session["mfa_bale_link_url"] = f"https://ble.ir/{config.bot_username}?start={raw_token}"
     messages.success(request, "پیوند اتصال بله ایجاد شد و ۱۰ دقیقه اعتبار دارد.")
+    return redirect("mfa:security_settings")
+
+
+@login_required
+@require_POST
+def update_user_mfa(request):
+    settings_obj, _ = UserMFASettings.objects.get_or_create(user=request.user)
+    platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
+    enable = request.POST.get("enabled") == "on"
+    if not enable and platform_policy and platform_policy.require_mfa:
+        messages.error(request, "مدیر ارشد سامانه احراز هویت دومرحله‌ای را اجباری کرده است.")
+        return redirect("mfa:security_settings")
+    channel = request.POST.get("preferred_channel", "email")
+    if enable:
+        address = UserDeliveryAddress.objects.filter(
+            user=request.user, channel=channel, is_active=True, is_verified=True
+        ).first()
+        config = MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists()
+        if not address or not config or channel not in ("email", "bale"):
+            messages.error(request, "برای فعال‌سازی، ابتدا یک مقصد تأییدشده در کانال فعال انتخاب کنید.")
+            return redirect("mfa:security_settings")
+    settings_obj.is_enabled = enable
+    settings_obj.preferred_channel = channel
+    settings_obj.save(update_fields=("is_enabled", "preferred_channel", "updated_at"))
+    messages.success(request, "تنظیمات تأیید دومرحله‌ای ذخیره شد.")
     return redirect("mfa:security_settings")
