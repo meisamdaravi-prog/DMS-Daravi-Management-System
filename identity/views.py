@@ -161,7 +161,7 @@ def company_admin(request):
 
     branches = Branch.objects.filter(company=company).order_by("name")
     memberships = CompanyMembership.objects.filter(company=company).select_related("user").prefetch_related(
-        "branch_memberships__branch", "role_assignments__role"
+        "branch_memberships__branch", "role_assignments__role", "user__mfa_delivery_addresses"
     ).order_by("user__username") if can_view_memberships else CompanyMembership.objects.none()
     roles = Role.objects.filter(company=company, is_active=True).order_by("scope", "name") if can_assign_roles else Role.objects.none()
 
