@@ -21,7 +21,7 @@ from django.conf import settings
 def security_settings(request):
     addresses = UserDeliveryAddress.objects.filter(user=request.user, is_active=True)
     channels = {item.channel: item for item in MFAChannelConfiguration.objects.all()}
-    user_mfa, _ = UserMFASettings.objects.get_or_create(user=request.user)
+    user_mfa = UserMFASettings.objects.filter(user=request.user).first()
     platform_policy = MFAPlatformPolicy.objects.filter(pk=1).first()
     return render(request, "mfa/security_settings.html", {
         "addresses": addresses,
