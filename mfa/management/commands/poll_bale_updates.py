@@ -60,7 +60,7 @@ class Command(BaseCommand):
                 for update in updates:
                     self._renew_lease(owner_token)
                     try:
-                        self._process_update(update)
+                        self._process_update(update, owner_token=owner_token)
                     except Exception as exc:
                         if once:
                             raise CommandError(
@@ -105,18 +105,28 @@ class Command(BaseCommand):
                 lease.lease_expires_at = None
                 lease.save(update_fields=("owner_token", "lease_expires_at", "updated_at"))
 
-    def _process_update(self, update):
+    def _process_update(self, update, owner_token=None):
         if not isinstance(update, dict) or "update_id" not in update:
-            return
-        try:
-            update_id = int(update["update_id"])
-        except (TypeError, ValueError):
-            return
+            raise CommandError("Bale returned an update without a valid update_id.")
+        raw_update_id = update["update_id"]
+        if isinstance(raw_update_id, bool) or not str(raw_update_id).isdigit():
+            raise CommandError("Bale returned an update with an invalid update_id.")
+        update_id = int(raw_update_id)
         if update_id < 0:
-            return
+            raise CommandError("Bale returned an update with a negative update_id.")
 
         confirmation_chat_id = None
         with transaction.atomic():
+            # Fencing: hold the lease row lock through the update transaction so an
+            # expired owner cannot commit after another worker has acquired the lease.
+            if owner_token is not None:
+                lease = BaleWorkerLease.objects.select_for_update().filter(pk=1).first()
+                if (
+                    lease is None or lease.owner_token != owner_token
+                    or lease.lease_expires_at is None
+                    or lease.lease_expires_at <= timezone.now()
+                ):
+                    raise CommandError("Bale worker lost its database lease before processing.")
             if BaleProcessedUpdate.objects.filter(update_id=update_id).exists():
                 self._advance(update_id)
                 return
