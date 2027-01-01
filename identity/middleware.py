@@ -22,7 +22,7 @@ class IdentityAccessMiddleware(MiddlewareMixin):
         if request.path.startswith(("/static/", "/media/", "/admin/")):
             return None
         user = getattr(request, "user", None)
-        if request.path == settings.LOGIN_URL:
+        if request.path == settings.LOGIN_URL or request.path == "/mfa/login/challenge/":
             return None
         if request.path.startswith("/identity/"):
             if user and user.is_authenticated and not user.is_active:
@@ -45,7 +45,7 @@ class IdentityAccessMiddleware(MiddlewareMixin):
     def process_view(self, request, view_func, view_args, view_kwargs):
         if not getattr(settings, "DMS_ENFORCE_ACCESS_CONTROL", True):
             return None
-        if request.path.startswith(("/identity/", "/static/", "/media/", "/admin/")):
+        if request.path.startswith(("/identity/", "/static/", "/media/", "/admin/")) or request.path == "/mfa/login/challenge/":
             return None
 
         route = getattr(getattr(request, "resolver_match", None), "url_name", None)
