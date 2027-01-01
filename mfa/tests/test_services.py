@@ -21,7 +21,7 @@ class OTPServiceTests(TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         self.user = get_user_model().objects.create_user(username="otp-user", password="SafePassword123!", email="otp@example.com")
-        MFAChannelConfiguration.objects.create(channel="email", is_enabled=True)
+        MFAChannelConfiguration.objects.update_or_create(channel="email", defaults={"is_enabled": True})
         self.address = UserDeliveryAddress.objects.create(
             user=self.user, channel="email", address="otp@example.com", is_active=True, is_verified=True,
             verified_at=timezone.now(),
