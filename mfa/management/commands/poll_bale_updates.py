@@ -4,7 +4,7 @@ import uuid
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from mfa.channels.bale import call_bale
@@ -42,6 +42,7 @@ class Command(BaseCommand):
                         "timeout": poll_timeout,
                     }, timeout=poll_timeout + 10) or []
                     for update in updates:
+                        self._renew_lease(owner_token)
                         self._process_update(update)
                     if once:
                         return
@@ -126,10 +127,7 @@ class Command(BaseCommand):
                                 target_type="mfa_delivery_address", target_id=str(link.pk),
                                 after={"channel": "bale", "link_request_id": str(link.pk)},
                             )
-            try:
-                BaleProcessedUpdate.objects.create(update_id=update_id)
-            except IntegrityError:
-                pass
+            BaleProcessedUpdate.objects.get_or_create(update_id=update_id)
             self._advance(update_id)
         if confirmation_chat_id is not None:
             try:
