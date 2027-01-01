@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from identity.access import has_permission
 from .models import BaleLinkRequest, MFAChannelConfiguration, MFAPlatformPolicy, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .services import issue_otp, verify_otp
+from .ip_throttle import request_client_ip
 from .crypto import otp_digest
 import hashlib
 import secrets
@@ -76,7 +77,7 @@ def start_email_verification(request):
                 is_verified=False, verified_at=None,
             )
     try:
-        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination")
+        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination", client_ip=request_client_ip(request))
     except Exception:
         messages.error(request, "ارسال کد تأیید ایمیل انجام نشد؛ تنظیمات سرویس را بررسی کنید.")
         return redirect("mfa:security_settings")
@@ -91,7 +92,8 @@ def confirm_email_verification(request):
     challenge_id = request.session.get("mfa_email_challenge")
     code = request.POST.get("code", "")
     if challenge_id and verify_otp(
-        challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination"
+        challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination",
+        client_ip=request_client_ip(request)
     ):
         request.session.pop("mfa_email_challenge", None)
         messages.success(request, "مالکیت ایمیل تأیید شد.")
