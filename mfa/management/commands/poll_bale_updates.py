@@ -70,7 +70,7 @@ class Command(BaseCommand):
             lease = BaleWorkerLease.objects.select_for_update().get(pk=1)
             if lease.owner_token != owner_token:
                 raise CommandError("Bale worker lost its database lease.")
-            lease.lease_expires_at = now + timezone.timedelta(seconds=60)
+            lease.lease_expires_at = now + timedelta(seconds=60)
             lease.save(update_fields=("lease_expires_at", "updated_at"))
 
     def _release_lease(self, owner_token):
