@@ -23,7 +23,8 @@ from .access import (
     resolve_active_context,
 )
 from mfa.models import MFAChannelConfiguration, MFAPlatformPolicy, UserDeliveryAddress, UserMFASettings
-from mfa.services import issue_otp\nfrom mfa.ip_throttle import request_client_ip
+from mfa.services import issue_otp
+from mfa.ip_throttle import request_client_ip
 from .access_models import (
     AuditEvent,
     BranchMembership,
@@ -62,7 +63,7 @@ def login_view(request):
                     request.session.cycle_key()
                     challenge = issue_otp(
                         user=user, channel=destination.channel, purpose="login_mfa",
-                        binding=request.session.session_key,
+                        binding=request.session.session_key, client_ip=request_client_ip(request),
                     )
                     request.session["mfa_pending_user_id"] = user.pk
                     request.session["mfa_login_challenge_id"] = str(challenge.pk)
