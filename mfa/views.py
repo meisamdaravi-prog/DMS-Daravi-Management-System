@@ -3,6 +3,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
+from django.db import transaction
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -97,20 +98,25 @@ def start_email_verification(request):
 def confirm_email_verification(request):
     challenge_id = request.session.get("mfa_email_challenge")
     code = request.POST.get("code", "")
-    if challenge_id and verify_otp(
-        challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination",
-        binding=request.session.session_key,
-    ):
+    verified = False
+    if challenge_id:
+        with transaction.atomic():
+            verified = verify_otp(
+                challenge_id=challenge_id, user=request.user, code=code,
+                purpose="verify_destination", binding=request.session.session_key,
+            )
+            if verified:
+                verified_address = UserDeliveryAddress.objects.filter(
+                    user=request.user, channel="email", is_active=True, is_verified=True
+                ).first()
+                AuditEvent.objects.create(
+                    actor=request.user, action="mfa.destination.email.verified",
+                    target_type="mfa_delivery_address",
+                    target_id=str(verified_address.pk) if verified_address else "unknown",
+                    after={"channel": "email"},
+                )
+    if verified:
         request.session.pop("mfa_email_challenge", None)
-        verified_address = UserDeliveryAddress.objects.filter(
-            user=request.user, channel="email", is_active=True, is_verified=True
-        ).first()
-        AuditEvent.objects.create(
-            actor=request.user, action="mfa.destination.email.verified",
-            target_type="mfa_delivery_address",
-            target_id=str(verified_address.pk) if verified_address else "unknown",
-            after={"channel": "email"},
-        )
         messages.success(request, "مالکیت ایمیل تأیید شد.")
     else:
         messages.error(request, "کد نامعتبر یا منقضی است.")
