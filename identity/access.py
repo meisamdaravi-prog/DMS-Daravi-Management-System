@@ -478,13 +478,30 @@ def create_custom_role(*, actor, company, code, name, scope, permission_codes):
     permissions = list(Permission.objects.filter(code__in=codes, is_active=True))
     if len(permissions) != len(codes):
         raise PermissionDenied("Unknown or inactive permission.")
+    actor_branches = list(
+        BranchMembership.objects.select_related("branch").filter(
+            company_membership__user=actor,
+            company_membership__company=company,
+            company_membership__status=CompanyMembership.Status.ACTIVE,
+            status=BranchMembership.Status.ACTIVE,
+            branch__active=True,
+            branch__company=company,
+        )
+    )
     for permission in permissions:
         if permission.scope != scope or not permission.is_assignable or permission.direct_grant_allowed:
             raise PermissionDenied("Permission is not delegable into this custom role.")
-        # role.create is company-scoped and only company_admin receives it in the base matrix.
-        # is_assignable is the explicit delegation ceiling for this company administrator.
-        if not has_permission(actor, "role.create", company=company):
-            raise PermissionDenied("Custom role exceeds the actor's permission ceiling.")
+        if scope == Role.Scope.COMPANY:
+            within_actor_ceiling = has_permission(actor, permission.code, company=company)
+        else:
+            within_actor_ceiling = any(
+                has_permission(actor, permission.code, company=company, branch=membership.branch)
+                for membership in actor_branches
+            )
+        if not within_actor_ceiling:
+            raise PermissionDenied(
+                f"Custom role permission exceeds the actor's effective authority: {permission.code}"
+            )
     with transaction.atomic():
         role = Role.objects.create(company=company, code=code, name=name, scope=scope, created_by=actor)
         RolePermission.objects.bulk_create(
@@ -532,6 +549,23 @@ def assign_role(*, actor, company_membership, role, branch_membership=None):
             raise PermissionDenied("Branch membership is inactive.")
     elif branch_membership is not None:
         raise PermissionDenied("Company roles cannot be assigned to a branch membership.")
+
+    if not role.is_system:
+        for item in custom_permissions:
+            if role.scope == Role.Scope.COMPANY:
+                within_actor_ceiling = has_permission(
+                    actor, item.permission.code, company=company_membership.company
+                )
+            else:
+                within_actor_ceiling = has_permission(
+                    actor, item.permission.code,
+                    company=company_membership.company,
+                    branch=branch_membership.branch,
+                )
+            if not within_actor_ceiling:
+                raise PermissionDenied(
+                    f"Custom role assignment exceeds the actor's effective authority: {item.permission.code}"
+                )
 
     with transaction.atomic():
         assignment = RoleAssignment.objects.create(
