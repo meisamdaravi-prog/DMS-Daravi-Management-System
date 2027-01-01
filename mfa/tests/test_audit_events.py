@@ -17,7 +17,10 @@ class MFAUserAuditTests(TestCase):
     def test_bale_link_request_is_audited_without_recording_raw_token(self):
         MFAChannelConfiguration.objects.update_or_create(
             channel="bale",
-            defaults={"is_enabled": True, "bot_username": "dms_test_bot"},
+            defaults={
+                "is_enabled": True, "bot_username": "dms_test_bot",
+                "encrypted_bot_token": b"encrypted-test-token",
+            },
         )
         response = self.client.post(
             reverse("mfa:start_bale_link"),
