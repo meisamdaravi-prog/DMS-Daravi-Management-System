@@ -29,9 +29,12 @@ def _binding_digest(binding):
 def issue_otp(*, user, channel, purpose, binding=None):
     if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
-    address = UserDeliveryAddress.objects.filter(
-        user=user, channel=channel, is_active=True, is_verified=True
-    ).first()
+    address_query = UserDeliveryAddress.objects.filter(
+        user=user, channel=channel, is_active=True
+    )
+    if purpose != "verify_destination":
+        address_query = address_query.filter(is_verified=True)
+    address = address_query.first()
     if not address:
         raise PermissionDenied("برای این روش، مقصد تأییدشده‌ای به حساب متصل نیست.")
     now = timezone.now()
