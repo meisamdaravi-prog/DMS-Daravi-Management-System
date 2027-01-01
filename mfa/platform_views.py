@@ -15,18 +15,20 @@ from .models import MFAChannelConfiguration, MFAPlatformPolicy
 def channel_configuration(request):
     if not has_permission(request.user, "platform.security_policy.manage"):
         return HttpResponseForbidden("مجوز مدیریت سیاست امنیتی سامانه لازم است.")
-    email, _ = MFAChannelConfiguration.objects.get_or_create(channel="email")
-    bale, _ = MFAChannelConfiguration.objects.get_or_create(channel="bale")
-    sms, _ = MFAChannelConfiguration.objects.get_or_create(channel="sms", defaults={"is_enabled": False})
-    policy, _ = MFAPlatformPolicy.objects.get_or_create(pk=1)
+    email = MFAChannelConfiguration.objects.filter(channel="email").first()
+    bale = MFAChannelConfiguration.objects.filter(channel="bale").first()
+    sms = MFAChannelConfiguration.objects.filter(channel="sms").first()
+    policy = MFAPlatformPolicy.objects.filter(pk=1).first()
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "save_email":
+            email, _ = MFAChannelConfiguration.objects.get_or_create(channel="email")
             email.is_enabled = request.POST.get("email_enabled") == "on"
             email.updated_by = request.user
             email.save(update_fields=("is_enabled", "updated_by", "updated_at"))
             messages.success(request, "وضعیت کانال ایمیل ذخیره شد.")
         elif action == "save_bale":
+            bale, _ = MFAChannelConfiguration.objects.get_or_create(channel="bale")
             token = request.POST.get("bot_token", "").strip()
             username = request.POST.get("bot_username", "").strip().lstrip("@")
             if token:
@@ -41,12 +43,14 @@ def channel_configuration(request):
             bale.save(update_fields=("encrypted_bot_token", "bot_username", "is_enabled", "updated_by", "updated_at"))
             messages.success(request, "تنظیمات ربات بله ذخیره شد؛ Token دوباره نمایش داده نمی‌شود.")
         elif action == "save_policy":
+            policy, _ = MFAPlatformPolicy.objects.get_or_create(pk=1)
             policy.require_mfa = request.POST.get("require_mfa") == "on"
             policy.updated_by = request.user
             policy.save(update_fields=("require_mfa", "updated_by", "updated_at"))
             messages.success(request, "سیاست سراسری MFA ذخیره شد.")
         elif action == "test_bale":
-            if not bale.encrypted_bot_token:
+            bale = bale or MFAChannelConfiguration.objects.filter(channel="bale").first()
+            if not bale or not bale.encrypted_bot_token:
                 messages.error(request, "ابتدا Bot Token را ذخیره کنید.")
             else:
                 try:
@@ -57,6 +61,7 @@ def channel_configuration(request):
         else:
             return HttpResponseForbidden("عملیات نامعتبر است.")
         # SMS remains unavailable in this release, regardless of submitted form values.
+        sms, _ = MFAChannelConfiguration.objects.get_or_create(channel="sms", defaults={"is_enabled": False})
         sms.is_enabled = False
         sms.save(update_fields=("is_enabled", "updated_at"))
         return redirect("mfa:channel_configuration")
