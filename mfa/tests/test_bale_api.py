@@ -35,7 +35,7 @@ class BaleAPIHardeningTests(SimpleTestCase):
 
         mocked_config.return_value = (object(), "12345678901234567890:valid_token")
         mocked_open.return_value = Response()
-        with self.assertRaises(Exception):
+        with self.assertRaises(BaleAPIError):
             call_bale("getMe")
 
     @patch("mfa.channels.bale.urllib.request.urlopen")
