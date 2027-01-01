@@ -6,17 +6,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import F
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from .crypto import constant_time_digest_match, otp_digest
 from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress, UserMFASettings
-from .ip_throttle import enforce_ip_limit
 
 OTP_TTL_SECONDS = 300
 MAX_ATTEMPTS = 5
-RESEND_COOLDOWN_SECONDS = 60
-MAX_SENDS_PER_15_MINUTES = 3
 
 
 def _new_code():
@@ -30,9 +27,7 @@ def _binding_digest(binding):
     return hashlib.sha256(str(binding).encode("utf-8")).hexdigest()
 
 
-def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
-    if client_ip:
-        enforce_ip_limit(client_ip=client_ip, action="otp_send", limit=10)
+def issue_otp(*, user, channel, purpose, binding=None):
     if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
     if not MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists():
@@ -57,16 +52,6 @@ def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
         binding_digest=_binding_digest(binding),
     )
     with transaction.atomic():
-        # Serialize issuance per account so concurrent requests cannot bypass throttling.
-        user.__class__.objects.select_for_update().get(pk=user.pk)
-        recent = OTPChallenge.objects.filter(
-            user=user, purpose=purpose, channel=channel,
-            created_at__gte=now - timedelta(minutes=15),
-        )
-        if recent.count() >= MAX_SENDS_PER_15_MINUTES:
-            raise PermissionDenied("تعداد درخواست‌های کد بیش از حد مجاز است.")
-        if recent.filter(created_at__gte=now - timedelta(seconds=RESEND_COOLDOWN_SECONDS)).exists():
-            raise PermissionDenied("برای ارسال مجدد کد کمی صبر کنید.")
         OTPChallenge.objects.filter(
             user=user, purpose=purpose, status=OTPChallenge.Status.PENDING
         ).update(status=OTPChallenge.Status.CANCELLED)
@@ -83,9 +68,7 @@ def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
     return challenge
 
 
-def verify_otp(*, challenge_id, user, code, purpose, binding=None, client_ip=None):
-    if client_ip:
-        enforce_ip_limit(client_ip=client_ip, action="otp_verify", limit=30)
+def verify_otp(*, challenge_id, user, code, purpose, binding=None):
     with transaction.atomic():
         challenge = OTPChallenge.objects.select_for_update().filter(
             pk=challenge_id, user=user, purpose=purpose,
