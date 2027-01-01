@@ -82,6 +82,8 @@ def issue_otp(*, user, channel, purpose, binding=None, client_ip=None):
 
 
 def verify_otp(*, challenge_id, user, code, purpose, binding=None, client_ip=None):
+    if client_ip:
+        enforce_ip_limit(client_ip=client_ip, action="otp_verify", limit=30)
     with transaction.atomic():
         challenge = OTPChallenge.objects.select_for_update().filter(
             pk=challenge_id, user=user, purpose=purpose,
