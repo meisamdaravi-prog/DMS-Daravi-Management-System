@@ -7,6 +7,7 @@ on:
       - feature/mfa-otp-email-bale-foundation
       - security/mfa-audit-worker-hardening
       - security/mfa-platform-policy-integrity
+      - security/mfa-penetration-regression
   pull_request:
     branches:
       - main
