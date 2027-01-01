@@ -8,7 +8,8 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from mfa.management.commands.poll_bale_updates import Command
-from identity.access_models import AuditEvent\nfrom mfa.models import BaleLinkRequest, BaleWorkerLease, UserDeliveryAddress
+from identity.access_models import AuditEvent
+from mfa.models import BaleLinkRequest, BaleWorkerLease, UserDeliveryAddress
 
 
 class BaleLinkWorkerTests(TestCase):
