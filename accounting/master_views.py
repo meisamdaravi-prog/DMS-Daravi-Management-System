@@ -67,6 +67,8 @@ def model_form(key):
                 validate_account_change(self.instance, data)
             if key == "detail":
                 validate_detail_change(self.instance, data)
+            if key == "item" and data.get("unit") and not data["unit"].active:
+                raise forms.ValidationError(tr_lazy("واحد غیرفعال برای ثبت کالای جدید قابل انتخاب نیست."))
             if key == "party" and self.instance.pk and data.get("active"):
                 if self.instance.detail_id and not self.instance.detail.active:
                     raise forms.ValidationError(tr_lazy("تفصیلی طرف حساب غیرفعال است."))
