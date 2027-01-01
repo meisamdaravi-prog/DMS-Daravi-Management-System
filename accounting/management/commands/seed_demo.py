@@ -12,11 +12,13 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        if (
-            not options["allow_local_preview"]
-            or not settings.DEBUG
-            or getattr(settings, "DMS_ENFORCE_ACCESS_CONTROL", True)
-        ):
+        test_mode = getattr(settings, "DMS_TEST_MODE", False)
+        local_preview = (
+            options["allow_local_preview"]
+            and settings.DEBUG
+            and not getattr(settings, "DMS_ENFORCE_ACCESS_CONTROL", True)
+        )
+        if not (test_mode or local_preview):
             raise CommandError(
                 "Refusing to seed demo data. This command requires --allow-local-preview, "
                 "DEBUG=True and DMS_ENFORCE_ACCESS_CONTROL=False."
