@@ -70,3 +70,19 @@ class OTPServiceTests(TestCase):
         self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa"))
         challenge.refresh_from_db()
         self.assertEqual(challenge.status, OTPChallenge.Status.EXPIRED)
+
+    @patch("mfa.services._new_code", return_value="654321")
+    def test_otp_issuance_has_no_ip_or_account_request_throttle(self, mocked_code):
+        challenges = [
+            issue_otp(user=self.user, channel="email", purpose="login_mfa")
+            for _ in range(5)
+        ]
+        self.assertEqual(len(mail.outbox), 5)
+        self.assertEqual(
+            OTPChallenge.objects.filter(
+                user=self.user, purpose="login_mfa", status=OTPChallenge.Status.PENDING
+            ).count(),
+            1,
+        )
+        self.assertEqual(challenges[-1].status, OTPChallenge.Status.PENDING)
+        self.assertTrue(all(challenge.pk for challenge in challenges))
