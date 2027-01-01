@@ -1,0 +1,102 @@
+import secrets
+import uuid
+from datetime import timedelta
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from .crypto import constant_time_digest_match, otp_digest
+from .models import OTPChallenge, UserDeliveryAddress
+
+OTP_TTL_SECONDS = 300
+MAX_ATTEMPTS = 5
+RESEND_COOLDOWN_SECONDS = 60
+MAX_SENDS_PER_15_MINUTES = 3
+
+
+def _new_code():
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _binding_digest(binding):
+    if not binding:
+        return ""
+    import hashlib
+    return hashlib.sha256(str(binding).encode("utf-8")).hexdigest()
+
+
+def issue_otp(*, user, channel, purpose, binding=None):
+    if channel not in (UserDeliveryAddress.Channel.EMAIL, UserDeliveryAddress.Channel.BALE):
+        raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
+    address = UserDeliveryAddress.objects.filter(
+        user=user, channel=channel, is_active=True, is_verified=True
+    ).first()
+    if not address:
+        raise PermissionDenied("برای این روش، مقصد تأییدشده‌ای به حساب متصل نیست.")
+    now = timezone.now()
+    recent = OTPChallenge.objects.filter(
+        user=user, purpose=purpose, channel=channel,
+        created_at__gte=now - timedelta(minutes=15),
+    )
+    if recent.count() >= MAX_SENDS_PER_15_MINUTES:
+        raise PermissionDenied("تعداد درخواست‌های کد بیش از حد مجاز است.")
+    if recent.filter(created_at__gte=now - timedelta(seconds=RESEND_COOLDOWN_SECONDS)).exists():
+        raise PermissionDenied("برای ارسال مجدد کد کمی صبر کنید.")
+
+    code = _new_code()
+    challenge_id = uuid.uuid4()
+    challenge = OTPChallenge(
+        id=challenge_id, user=user, purpose=purpose, channel=channel,
+        destination=address.address, code_digest=otp_digest(user.pk, purpose, challenge_id, code),
+        expires_at=now + timedelta(seconds=OTP_TTL_SECONDS),
+        binding_digest=_binding_digest(binding),
+    )
+    with transaction.atomic():
+        OTPChallenge.objects.filter(
+            user=user, purpose=purpose, status=OTPChallenge.Status.PENDING
+        ).update(status=OTPChallenge.Status.CANCELLED)
+        challenge.save(force_insert=True)
+    from .channels.registry import get_channel
+    try:
+        get_channel(channel).send_otp(destination=address.address, code=code, purpose=purpose)
+    except Exception:
+        challenge.status = OTPChallenge.Status.CANCELLED
+        challenge.save(update_fields=("status",))
+        raise
+    return challenge
+
+
+def verify_otp(*, challenge_id, user, code, purpose, binding=None):
+    with transaction.atomic():
+        challenge = OTPChallenge.objects.select_for_update().filter(
+            pk=challenge_id, user=user, purpose=purpose,
+        ).first()
+        if challenge is None or challenge.status != OTPChallenge.Status.PENDING:
+            return False
+        now = timezone.now()
+        if challenge.expires_at <= now:
+            challenge.status = OTPChallenge.Status.EXPIRED
+            challenge.save(update_fields=("status",))
+            return False
+        if challenge.failed_attempts >= MAX_ATTEMPTS:
+            challenge.status = OTPChallenge.Status.LOCKED
+            challenge.save(update_fields=("status",))
+            return False
+        if challenge.binding_digest != _binding_digest(binding):
+            return False
+        candidate = otp_digest(user.pk, purpose, challenge.pk, str(code).strip())
+        if not constant_time_digest_match(challenge.code_digest, candidate):
+            challenge.failed_attempts += 1
+            if challenge.failed_attempts >= MAX_ATTEMPTS:
+                challenge.status = OTPChallenge.Status.LOCKED
+            challenge.save(update_fields=("failed_attempts", "status"))
+            return False
+        challenge.status = OTPChallenge.Status.CONSUMED
+        challenge.consumed_at = now
+        challenge.save(update_fields=("status", "consumed_at"))
+        if purpose == "verify_destination":
+            UserDeliveryAddress.objects.filter(
+                user=user, channel=challenge.channel, address=challenge.destination, is_active=True
+            ).update(is_verified=True, verified_at=now)
+        return True
