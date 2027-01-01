@@ -86,3 +86,29 @@ class CustomRoleLifecycleTests(TestCase):
         role = Role.objects.get(company=self.company, code="company_admin")
         with self.assertRaises(PermissionDenied):
             deactivate_custom_role(actor=self.actor, role=role)
+
+    def test_role_management_http_create_edit_and_deactivate(self):
+        self.client.force_login(self.actor)
+        response = self.client.get("/identity/company-roles/")
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post("/identity/company-roles/", {
+            "action": "create", "code": "http-lifecycle-role",
+            "name": "HTTP Lifecycle", "scope": Role.Scope.BRANCH,
+            "permissions": ["invoice.sales.view"],
+        })
+        self.assertEqual(response.status_code, 302)
+        role = Role.objects.get(company=self.company, code="http-lifecycle-role")
+        response = self.client.post("/identity/company-roles/", {
+            "action": "edit", "role_id": role.pk,
+            "name": "HTTP Lifecycle Updated",
+            "permissions": ["invoice.sales.view"],
+        })
+        self.assertEqual(response.status_code, 302)
+        role.refresh_from_db()
+        self.assertEqual(role.name, "HTTP Lifecycle Updated")
+        response = self.client.post("/identity/company-roles/", {
+            "action": "deactivate", "role_id": role.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        role.refresh_from_db()
+        self.assertFalse(role.is_active)
