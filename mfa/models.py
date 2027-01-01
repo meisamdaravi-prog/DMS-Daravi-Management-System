@@ -124,3 +124,14 @@ class MFAIPThrottle(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=("action", "window_started_at"), name="mfa_ip_throttle_cleanup_idx")]
+
+
+class BaleWorkerLease(models.Model):
+    """Database lease prevents concurrent polling across hosts."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    owner_token = models.CharField(max_length=64, blank=True)
+    lease_expires_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="mfa_bale_worker_lease_singleton")]
