@@ -134,3 +134,93 @@ class BaleWorkerLeaseTests(TestCase):
         self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
         self.assertFalse(BaleProcessedUpdate.objects.filter(update_id=303).exists())
         self.assertFalse(BaleUpdateCursor.objects.filter(key="default").exists())
+
+    def test_chat_sender_mismatch_cannot_link_account(self):
+        user = get_user_model().objects.create_user(
+            username="bale-sender-mismatch", password="SafePassword123!"
+        )
+        raw_token = "sender-mismatch-token-with-enough-entropy"
+        link = BaleLinkRequest.objects.create(
+            user=user, token_digest=hashlib.sha256(raw_token.encode()).hexdigest(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        update = {
+            "update_id": 404,
+            "message": {
+                "text": f"/start {raw_token}",
+                "chat": {"id": 9876543213, "type": "private"},
+                "from": {"id": 9876543214, "is_bot": False},
+            },
+        }
+        Command()._process_update(update)
+        self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
+        link.refresh_from_db()
+        self.assertIsNone(link.consumed_at)
+
+    def test_deactivated_user_cannot_complete_bale_link(self):
+        user = get_user_model().objects.create_user(
+            username="bale-inactive-user", password="SafePassword123!"
+        )
+        raw_token = "inactive-user-link-token-with-entropy"
+        link = BaleLinkRequest.objects.create(
+            user=user, token_digest=hashlib.sha256(raw_token.encode()).hexdigest(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        user.is_active = False
+        user.save(update_fields=("is_active",))
+        update = {
+            "update_id": 405,
+            "message": {
+                "text": f"/start {raw_token}",
+                "chat": {"id": 9876543215, "type": "private"},
+                "from": {"id": 9876543215, "is_bot": False},
+            },
+        }
+        Command()._process_update(update)
+        self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
+        link.refresh_from_db()
+        self.assertIsNone(link.consumed_at)
+
+    def test_bot_sender_cannot_complete_bale_link(self):
+        user = get_user_model().objects.create_user(
+            username="bale-bot-sender", password="SafePassword123!"
+        )
+        raw_token = "bot-sender-link-token-with-enough-entropy"
+        link = BaleLinkRequest.objects.create(
+            user=user, token_digest=hashlib.sha256(raw_token.encode()).hexdigest(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        update = {
+            "update_id": 406,
+            "message": {
+                "text": f"/start {raw_token}",
+                "chat": {"id": 9876543216, "type": "private"},
+                "from": {"id": 9876543216, "is_bot": True},
+            },
+        }
+        Command()._process_update(update)
+        self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
+        link.refresh_from_db()
+        self.assertIsNone(link.consumed_at)
+
+    def test_expired_link_token_cannot_be_used(self):
+        user = get_user_model().objects.create_user(
+            username="bale-expired-link", password="SafePassword123!"
+        )
+        raw_token = "expired-link-token-with-enough-entropy"
+        link = BaleLinkRequest.objects.create(
+            user=user, token_digest=hashlib.sha256(raw_token.encode()).hexdigest(),
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        update = {
+            "update_id": 407,
+            "message": {
+                "text": f"/start {raw_token}",
+                "chat": {"id": 9876543217, "type": "private"},
+                "from": {"id": 9876543217, "is_bot": False},
+            },
+        }
+        Command()._process_update(update)
+        self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
+        link.refresh_from_db()
+        self.assertIsNone(link.consumed_at)
