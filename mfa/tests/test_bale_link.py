@@ -4,10 +4,11 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.core.management.base import CommandError
 from django.utils import timezone
 
 from mfa.management.commands.poll_bale_updates import Command
-from mfa.models import BaleLinkRequest, UserDeliveryAddress
+from mfa.models import BaleLinkRequest, BaleWorkerLease, UserDeliveryAddress
 
 
 class BaleLinkWorkerTests(TestCase):
@@ -56,3 +57,19 @@ class BaleLinkWorkerTests(TestCase):
         with patch("mfa.management.commands.poll_bale_updates.call_bale"):
             Command()._process_update(update)
         self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
+
+
+class BaleWorkerLeaseTests(TestCase):
+    def test_only_one_worker_can_hold_live_database_lease(self):
+        command = Command()
+        self.assertTrue(command._acquire_lease("worker-one"))
+        self.assertFalse(command._acquire_lease("worker-two"))
+        command._renew_lease("worker-one")
+        command._release_lease("worker-one")
+        self.assertTrue(command._acquire_lease("worker-two"))
+
+    def test_worker_cannot_renew_another_workers_lease(self):
+        command = Command()
+        self.assertTrue(command._acquire_lease("worker-one"))
+        with self.assertRaises(CommandError):
+            command._renew_lease("worker-two")
