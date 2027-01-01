@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import validate_email
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -49,7 +50,9 @@ def start_email_verification(request):
         messages.error(request, "گذرواژه فعلی صحیح نیست.")
         return redirect("mfa:security_settings")
     email = (request.POST.get("email") or request.user.email or "").strip().lower()
-    if not email or len(email) > 254:
+    try:
+        validate_email(email)
+    except ValidationError:
         messages.error(request, "آدرس ایمیل معتبر وارد کنید.")
         return redirect("mfa:security_settings")
     claimed = UserDeliveryAddress.objects.filter(
@@ -77,7 +80,10 @@ def start_email_verification(request):
                 is_verified=False, verified_at=None,
             )
     try:
-        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination")
+        challenge = issue_otp(
+            user=request.user, channel="email", purpose="verify_destination",
+            binding=request.session.session_key,
+        )
     except Exception:
         messages.error(request, "ارسال کد تأیید ایمیل انجام نشد؛ تنظیمات سرویس را بررسی کنید.")
         return redirect("mfa:security_settings")
@@ -93,6 +99,7 @@ def confirm_email_verification(request):
     code = request.POST.get("code", "")
     if challenge_id and verify_otp(
         challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination",
+        binding=request.session.session_key,
     ):
         request.session.pop("mfa_email_challenge", None)
         verified_address = UserDeliveryAddress.objects.filter(
