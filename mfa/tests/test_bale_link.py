@@ -224,3 +224,41 @@ class BaleWorkerLeaseTests(TestCase):
         self.assertFalse(UserDeliveryAddress.objects.filter(user=user, channel="bale").exists())
         link.refresh_from_db()
         self.assertIsNone(link.consumed_at)
+
+    def test_expired_owner_cannot_commit_update_after_lease_reacquired(self):
+        command = Command()
+        self.assertTrue(command._acquire_lease("old-worker"))
+        BaleWorkerLease.objects.filter(pk=1).update(
+            lease_expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        self.assertTrue(command._acquire_lease("new-worker"))
+        update = {"update_id": 510, "message": {}}
+        with self.assertRaises(CommandError):
+            command._process_update(update, owner_token="old-worker")
+        self.assertFalse(BaleProcessedUpdate.objects.filter(update_id=510).exists())
+        self.assertFalse(BaleUpdateCursor.objects.filter(key="default").exists())
+        command._release_lease("new-worker")
+
+    def test_active_lease_owner_can_process_and_acknowledge_update(self):
+        command = Command()
+        self.assertTrue(command._acquire_lease("current-worker"))
+        command._process_update(
+            {"update_id": 511, "message": {}}, owner_token="current-worker"
+        )
+        self.assertTrue(BaleProcessedUpdate.objects.filter(update_id=511).exists())
+        self.assertEqual(BaleUpdateCursor.objects.get(key="default").next_offset, 512)
+        command._release_lease("current-worker")
+
+    def test_malformed_update_is_not_acknowledged(self):
+        command = Command()
+        with self.assertRaises(CommandError):
+            command._process_update({"update_id": "not-an-integer"})
+        self.assertFalse(BaleProcessedUpdate.objects.exists())
+        self.assertFalse(BaleUpdateCursor.objects.exists())
+
+    def test_update_without_identifier_is_not_acknowledged(self):
+        command = Command()
+        with self.assertRaises(CommandError):
+            command._process_update({"message": {}})
+        self.assertFalse(BaleProcessedUpdate.objects.exists())
+        self.assertFalse(BaleUpdateCursor.objects.exists())
