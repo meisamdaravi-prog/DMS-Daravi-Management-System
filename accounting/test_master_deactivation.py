@@ -37,3 +37,16 @@ class MasterDeactivationTests(TestCase):
             object_type="unit", object_id=unit.pk, action="master_deactivated"
         )
         self.assertEqual(event.actor_reference, "test-actor")
+
+    def test_inactive_unit_cannot_be_selected_for_new_item(self):
+        from accounting.master_views import model_form
+
+        unit = Unit.objects.create(name="Inactive candidate", active=False)
+        form = model_form("item")({
+            "code": "NEW-WITH-INACTIVE-UNIT",
+            "name": "New item",
+            "unit": unit.pk,
+            "active": "on",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn("واحد غیرفعال", str(form.errors))
