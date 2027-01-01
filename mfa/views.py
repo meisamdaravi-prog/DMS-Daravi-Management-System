@@ -51,6 +51,12 @@ def start_email_verification(request):
     if not email or len(email) > 254:
         messages.error(request, "آدرس ایمیل معتبر وارد کنید.")
         return redirect("mfa:security_settings")
+    claimed = UserDeliveryAddress.objects.filter(
+        channel="email", address=email, is_active=True, is_verified=True
+    ).exclude(user=request.user).exists()
+    if claimed:
+        messages.error(request, "این آدرس ایمیل قبلاً به حساب دیگری متصل شده است.")
+        return redirect("mfa:security_settings")
     verified = UserDeliveryAddress.objects.filter(
         user=request.user, channel="email", address=email, is_active=True, is_verified=True
     ).exists()
