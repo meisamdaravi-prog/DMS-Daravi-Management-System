@@ -5,9 +5,11 @@ on:
     branches:
       - feature/identity-rbac-platform-foundation
       - feature/mfa-otp-email-bale-foundation
+      - security/mfa-audit-worker-hardening
   pull_request:
     branches:
       - main
+      - feature/mfa-otp-email-bale-foundation
   workflow_dispatch:
 
 permissions:
