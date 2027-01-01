@@ -1,12 +1,14 @@
 import hashlib
 import time
 import uuid
+from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from mfa.channels.bale import call_bale
+from identity.access_models import AuditEvent
 from mfa.models import (
     BaleLinkRequest,
     BaleProcessedUpdate,
@@ -58,7 +60,7 @@ class Command(BaseCommand):
             if lease.owner_token and lease.lease_expires_at and lease.lease_expires_at > now:
                 return False
             lease.owner_token = owner_token
-            lease.lease_expires_at = now + timezone.timedelta(seconds=60)
+            lease.lease_expires_at = now + timedelta(seconds=60)
             lease.save(update_fields=("owner_token", "lease_expires_at", "updated_at"))
             return True
 
@@ -85,6 +87,7 @@ class Command(BaseCommand):
         if not isinstance(update, dict) or "update_id" not in update:
             return
         update_id = int(update["update_id"])
+        confirmation_chat_id = None
         with transaction.atomic():
             if BaleProcessedUpdate.objects.filter(update_id=update_id).exists():
                 self._advance(update_id)
@@ -117,15 +120,26 @@ class Command(BaseCommand):
                                 user=link.user, channel="bale", address=str(chat_id),
                                 is_active=True, is_verified=True, verified_at=timezone.now(),
                             )
-                            call_bale("sendMessage", {
-                                "chat_id": str(chat_id),
-                                "text": "اتصال حساب شما به ربات بله در سامانه جامع مدیریت دراوی با موفقیت انجام شد.",
-                            })
+                            confirmation_chat_id = str(chat_id)
+                            AuditEvent.objects.create(
+                                actor=link.user, action="mfa.destination.bale.linked",
+                                target_type="mfa_delivery_address", target_id=str(link.pk),
+                                after={"channel": "bale", "link_request_id": str(link.pk)},
+                            )
             try:
                 BaleProcessedUpdate.objects.create(update_id=update_id)
             except IntegrityError:
                 pass
             self._advance(update_id)
+        if confirmation_chat_id is not None:
+            try:
+                call_bale("sendMessage", {
+                    "chat_id": confirmation_chat_id,
+                    "text": "اتصال حساب شما به ربات بله در سامانه جامع مدیریت دراوی با موفقیت انجام شد.",
+                })
+            except Exception:
+                # The verified link is committed; confirmation delivery is best-effort.
+                pass
 
     def _advance(self, update_id):
         cursor, _ = BaleUpdateCursor.objects.select_for_update().get_or_create(key="default")
