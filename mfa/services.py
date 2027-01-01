@@ -32,43 +32,46 @@ def issue_otp(*, user, channel, purpose, binding=None):
         raise ValidationError("این روش ارسال در حال حاضر فعال نیست.")
     if not MFAChannelConfiguration.objects.filter(channel=channel, is_enabled=True).exists():
         raise PermissionDenied("این کانال ارسال در حال حاضر فعال نیست.")
-    address_query = UserDeliveryAddress.objects.filter(
-        user=user, channel=channel, is_active=True
-    )
+    address_query = UserDeliveryAddress.objects.filter(user=user, channel=channel, is_active=True)
     if purpose != "verify_destination":
         address_query = address_query.filter(is_verified=True)
     address = address_query.first()
     if not address:
-        raise PermissionDenied("برای این روش، مقصد تأییدشده‌ای به حساب متصل نیست.")
-    now = timezone.now()
-    recent = OTPChallenge.objects.filter(
-        user=user, purpose=purpose, channel=channel,
-        created_at__gte=now - timedelta(minutes=15),
-    )
-    if recent.count() >= MAX_SENDS_PER_15_MINUTES:
-        raise PermissionDenied("تعداد درخواست‌های کد بیش از حد مجاز است.")
-    if recent.filter(created_at__gte=now - timedelta(seconds=RESEND_COOLDOWN_SECONDS)).exists():
-        raise PermissionDenied("برای ارسال مجدد کد کمی صبر کنید.")
+        raise PermissionDenied("برای این روش، مقصد قابل استفاده‌ای به حساب متصل نیست.")
 
+    now = timezone.now()
     code = _new_code()
     challenge_id = uuid.uuid4()
     challenge = OTPChallenge(
         id=challenge_id, user=user, purpose=purpose, channel=channel,
-        destination=address.address, code_digest=otp_digest(user.pk, purpose, challenge_id, code),
+        destination=address.address,
+        code_digest=otp_digest(user.pk, purpose, challenge_id, code),
         expires_at=now + timedelta(seconds=getattr(settings, "DMS_OTP_TTL_SECONDS", OTP_TTL_SECONDS)),
         binding_digest=_binding_digest(binding),
     )
     with transaction.atomic():
+        # Serialize issuance per account so concurrent requests cannot bypass throttling.
+        user.__class__.objects.select_for_update().get(pk=user.pk)
+        recent = OTPChallenge.objects.filter(
+            user=user, purpose=purpose, channel=channel,
+            created_at__gte=now - timedelta(minutes=15),
+        )
+        if recent.count() >= MAX_SENDS_PER_15_MINUTES:
+            raise PermissionDenied("تعداد درخواست‌های کد بیش از حد مجاز است.")
+        if recent.filter(created_at__gte=now - timedelta(seconds=RESEND_COOLDOWN_SECONDS)).exists():
+            raise PermissionDenied("برای ارسال مجدد کد کمی صبر کنید.")
         OTPChallenge.objects.filter(
             user=user, purpose=purpose, status=OTPChallenge.Status.PENDING
         ).update(status=OTPChallenge.Status.CANCELLED)
         challenge.save(force_insert=True)
+
     from .channels.registry import get_channel
     try:
         get_channel(channel).send_otp(destination=address.address, code=code, purpose=purpose)
     except Exception:
-        challenge.status = OTPChallenge.Status.CANCELLED
-        challenge.save(update_fields=("status",))
+        OTPChallenge.objects.filter(pk=challenge.pk, status=OTPChallenge.Status.PENDING).update(
+            status=OTPChallenge.Status.CANCELLED
+        )
         raise
     return challenge
 
@@ -102,7 +105,9 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None):
         challenge.consumed_at = now
         challenge.save(update_fields=("status", "consumed_at"))
         if purpose == "verify_destination":
-            UserDeliveryAddress.objects.filter(
+            updated = UserDeliveryAddress.objects.filter(
                 user=user, channel=challenge.channel, address=challenge.destination, is_active=True
             ).update(is_verified=True, verified_at=now)
+            if not updated:
+                return False
         return True
