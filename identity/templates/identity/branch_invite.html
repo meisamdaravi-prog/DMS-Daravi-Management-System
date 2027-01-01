@@ -9,7 +9,7 @@
 <label>ایمیل یا موبایل</label><input name="identifier" required><button type="submit">ایجاد دعوت</button></form>
 </section>
 {% endif %}
-<section><h2>اعضای فعال شعبه</h2>
+{% if can_view %}<section><h2>اعضای فعال شعبه</h2>
 <ul>
 {% for membership in memberships %}
 <li>{{ membership.company_membership.user.username }}
@@ -23,5 +23,5 @@
 </li>
 {% empty %}<li>عضو فعالی در این شعبه ثبت نشده است.</li>{% endfor %}
 </ul>
-</section>
+</section>{% else %}<p>مجوز مشاهده فهرست اعضای شعبه را ندارید.</p>{% endif %}
 </main></body></html>
