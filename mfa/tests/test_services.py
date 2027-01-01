@@ -1,0 +1,72 @@
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from datetime import timedelta
+
+from mfa.models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress
+from mfa.services import issue_otp, verify_otp
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", DMS_EMAIL_FROM="otp@daravi.ir")
+class OTPServiceTests(TestCase):
+    def setUp(self):
+        self.env = patch.dict("os.environ", {
+            "DMS_OTP_PEPPER": "test-only-otp-pepper-value-with-32-plus-characters",
+            "DMS_MFA_ENCRYPTION_SECRET": "test-only-encryption-secret-with-32-plus-characters",
+        })
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.user = get_user_model().objects.create_user(username="otp-user", password="SafePassword123!", email="otp@example.com")
+        MFAChannelConfiguration.objects.create(channel="email", is_enabled=True)
+        self.address = UserDeliveryAddress.objects.create(
+            user=self.user, channel="email", address="otp@example.com", is_active=True, is_verified=True,
+            verified_at=timezone.now(),
+        )
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_otp_is_hmac_stored_and_consumed_once(self, mocked_code):
+        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa", binding="session-1")
+        self.assertNotEqual(challenge.code_digest, "123456")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("123456", mail.outbox[0].body)
+        self.assertTrue(verify_otp(
+            challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa", binding="session-1"
+        ))
+        self.assertFalse(verify_otp(
+            challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa", binding="session-1"
+        ))
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_wrong_code_increments_attempts(self, mocked_code):
+        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa")
+        self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="000000", purpose="login_mfa"))
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.failed_attempts, 1)
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_unverified_email_can_only_receive_destination_verification(self, mocked_code):
+        self.address.is_verified = False
+        self.address.save(update_fields=("is_verified",))
+        challenge = issue_otp(user=self.user, channel="email", purpose="verify_destination")
+        self.assertTrue(verify_otp(
+            challenge_id=challenge.pk, user=self.user, code="123456", purpose="verify_destination"
+        ))
+        self.address.refresh_from_db()
+        self.assertTrue(self.address.is_verified)
+
+    def test_disabled_channel_rejects_issue(self):
+        MFAChannelConfiguration.objects.filter(channel="email").update(is_enabled=False)
+        with self.assertRaises(PermissionDenied):
+            issue_otp(user=self.user, channel="email", purpose="login_mfa")
+
+    @patch("mfa.services._new_code", return_value="123456")
+    def test_expired_challenge_is_rejected(self, mocked_code):
+        challenge = issue_otp(user=self.user, channel="email", purpose="login_mfa")
+        OTPChallenge.objects.filter(pk=challenge.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertFalse(verify_otp(challenge_id=challenge.pk, user=self.user, code="123456", purpose="login_mfa"))
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.status, OTPChallenge.Status.EXPIRED)
