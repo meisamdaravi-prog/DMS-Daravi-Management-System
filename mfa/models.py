@@ -95,3 +95,20 @@ class BaleUpdateCursor(models.Model):
 class BaleProcessedUpdate(models.Model):
     update_id = models.BigIntegerField(unique=True)
     processed_at = models.DateTimeField(default=timezone.now, editable=False)
+
+
+class UserMFASettings(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="mfa_settings")
+    is_enabled = models.BooleanField(default=False)
+    preferred_channel = models.CharField(max_length=12, choices=UserDeliveryAddress.Channel.choices, default=UserDeliveryAddress.Channel.EMAIL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class MFAPlatformPolicy(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    require_mfa = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="mfa_platform_policy_singleton")]
