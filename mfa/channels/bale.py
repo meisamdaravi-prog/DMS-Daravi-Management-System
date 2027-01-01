@@ -32,7 +32,7 @@ def call_bale(method, payload=None, *, timeout=15):
             result = json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         # Never include the request URL: it contains the Bot Token.
-        raise BaleAPIError(description="Bale API is temporarily unavailable.") from exc
+        raise BaleAPIError(description="Bale API is temporarily unavailable.") from None
     if not isinstance(result, dict) or not result.get("ok"):
         code = result.get("error_code") if isinstance(result, dict) else None
         raise BaleAPIError(code=code)
