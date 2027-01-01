@@ -10,7 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .crypto import constant_time_digest_match, otp_digest
-from .models import MFAChannelConfiguration, MFAIPThrottle, OTPChallenge, UserDeliveryAddress, UserMFASettings
+from .models import MFAChannelConfiguration, OTPChallenge, UserDeliveryAddress, UserMFASettings
 from .ip_throttle import enforce_ip_limit
 
 OTP_TTL_SECONDS = 300
