@@ -74,7 +74,7 @@ class OTPServiceTests(TestCase):
     @patch("mfa.services._new_code", return_value="654321")
     def test_otp_issuance_has_no_ip_or_account_request_throttle(self, mocked_code):
         challenges = [
-            issue_otp(user=self.user, channel="email", purpose="login_mfa")
+            issue_otp(user=self.user, channel="email", purpose="login_mfa", binding="session-1")
             for _ in range(5)
         ]
         self.assertEqual(len(mail.outbox), 5)
