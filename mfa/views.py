@@ -1,0 +1,85 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from .models import BaleLinkRequest, MFAChannelConfiguration, UserDeliveryAddress
+from .services import issue_otp, verify_otp
+from .crypto import otp_digest
+import hashlib
+import secrets
+from datetime import timedelta
+from django.utils import timezone
+from django.conf import settings
+
+
+@login_required
+def security_settings(request):
+    addresses = UserDeliveryAddress.objects.filter(user=request.user, is_active=True)
+    channels = {item.channel: item for item in MFAChannelConfiguration.objects.all()}
+    return render(request, "mfa/security_settings.html", {
+        "addresses": addresses,
+        "email": request.user.email,
+        "email_address": addresses.filter(channel="email").first(),
+        "bale_address": addresses.filter(channel="bale").first(),
+        "email_enabled": bool(channels.get("email") and channels["email"].is_enabled),
+        "bale_enabled": bool(channels.get("bale") and channels["bale"].is_enabled),
+    })
+
+
+@login_required
+@require_POST
+def start_email_verification(request):
+    email = (request.POST.get("email") or request.user.email or "").strip().lower()
+    if not email or len(email) > 254:
+        messages.error(request, "آدرس ایمیل معتبر وارد کنید.")
+        return redirect("mfa:security_settings")
+    address, _ = UserDeliveryAddress.objects.update_or_create(
+        user=request.user, channel="email", defaults={"address": email, "is_verified": False, "verified_at": None, "is_active": True}
+    )
+    try:
+        challenge = issue_otp(user=request.user, channel="email", purpose="verify_destination")
+    except Exception:
+        messages.error(request, "ارسال کد تأیید ایمیل انجام نشد؛ تنظیمات سرویس را بررسی کنید.")
+        return redirect("mfa:security_settings")
+    request.session["mfa_email_challenge"] = str(challenge.pk)
+    messages.success(request, "کد تأیید به ایمیل واردشده ارسال شد.")
+    return redirect("mfa:security_settings")
+
+
+@login_required
+@require_POST
+def confirm_email_verification(request):
+    challenge_id = request.session.get("mfa_email_challenge")
+    code = request.POST.get("code", "")
+    if challenge_id and verify_otp(
+        challenge_id=challenge_id, user=request.user, code=code, purpose="verify_destination"
+    ):
+        request.session.pop("mfa_email_challenge", None)
+        messages.success(request, "مالکیت ایمیل تأیید شد.")
+    else:
+        messages.error(request, "کد نامعتبر یا منقضی است.")
+    return redirect("mfa:security_settings")
+
+
+@login_required
+@require_POST
+def start_bale_link(request):
+    config = MFAChannelConfiguration.objects.filter(channel="bale", is_enabled=True).first()
+    if not config or not config.bot_username:
+        messages.error(request, "اتصال ربات بله هنوز توسط مدیر سامانه پیکربندی نشده است.")
+        return redirect("mfa:security_settings")
+    raw_token = secrets.token_urlsafe(24)
+    now = timezone.now()
+    BaleLinkRequest.objects.filter(user=request.user, consumed_at__isnull=True).update(consumed_at=now)
+    link = BaleLinkRequest.objects.create(
+        user=request.user,
+        token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        expires_at=now + timedelta(minutes=10),
+    )
+    request.session["mfa_bale_link_request"] = str(link.pk)
+    request.session["mfa_bale_link_digest"] = link.token_digest
+    request.session["mfa_bale_link_url"] = f"https://ble.ir/{config.bot_username}?start={raw_token}"
+    messages.success(request, "پیوند اتصال بله ایجاد شد و ۱۰ دقیقه اعتبار دارد.")
+    return redirect("mfa:security_settings")
