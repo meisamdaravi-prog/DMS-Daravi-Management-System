@@ -6,6 +6,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from identity.access import has_permission
+from identity.access_models import AuditEvent
 from .channels.bale import call_bale
 from .crypto import encrypt_secret
 from .models import MFAChannelConfiguration, MFAPlatformPolicy
@@ -23,14 +24,25 @@ def channel_configuration(request):
         action = request.POST.get("action")
         if action == "save_email":
             email, _ = MFAChannelConfiguration.objects.get_or_create(channel="email")
+            before = {"is_enabled": email.is_enabled}
             email.is_enabled = request.POST.get("email_enabled") == "on"
             email.updated_by = request.user
             email.save(update_fields=("is_enabled", "updated_by", "updated_at"))
+            AuditEvent.objects.create(
+                actor=request.user, action="mfa.channel.email.updated",
+                target_type="mfa_channel_configuration", target_id=str(email.pk),
+                before=before, after={"is_enabled": email.is_enabled},
+            )
             messages.success(request, "وضعیت کانال ایمیل ذخیره شد.")
         elif action == "save_bale":
             bale, _ = MFAChannelConfiguration.objects.get_or_create(channel="bale")
             token = request.POST.get("bot_token", "").strip()
             username = request.POST.get("bot_username", "").strip().lstrip("@")
+            before = {
+                "is_enabled": bale.is_enabled,
+                "bot_username": bale.bot_username,
+                "token_configured": bool(bale.encrypted_bot_token),
+            }
             if token:
                 if len(token) < 20:
                     messages.error(request, "Bot Token واردشده معتبر به نظر نمی‌رسد.")
@@ -41,12 +53,28 @@ def channel_configuration(request):
             bale.is_enabled = request.POST.get("bale_enabled") == "on" and bool(bale.encrypted_bot_token) and bool(bale.bot_username)
             bale.updated_by = request.user
             bale.save(update_fields=("encrypted_bot_token", "bot_username", "is_enabled", "updated_by", "updated_at"))
+            AuditEvent.objects.create(
+                actor=request.user, action="mfa.channel.bale.updated",
+                target_type="mfa_channel_configuration", target_id=str(bale.pk),
+                before=before,
+                after={
+                    "is_enabled": bale.is_enabled,
+                    "bot_username": bale.bot_username,
+                    "token_configured": bool(bale.encrypted_bot_token),
+                },
+            )
             messages.success(request, "تنظیمات ربات بله ذخیره شد؛ Token دوباره نمایش داده نمی‌شود.")
         elif action == "save_policy":
             policy, _ = MFAPlatformPolicy.objects.get_or_create(pk=1)
+            before = {"require_mfa": policy.require_mfa}
             policy.require_mfa = request.POST.get("require_mfa") == "on"
             policy.updated_by = request.user
             policy.save(update_fields=("require_mfa", "updated_by", "updated_at"))
+            AuditEvent.objects.create(
+                actor=request.user, action="mfa.platform_policy.updated",
+                target_type="mfa_platform_policy", target_id=str(policy.pk),
+                before=before, after={"require_mfa": policy.require_mfa},
+            )
             messages.success(request, "سیاست سراسری MFA ذخیره شد.")
         elif action == "test_bale":
             bale = bale or MFAChannelConfiguration.objects.filter(channel="bale").first()
