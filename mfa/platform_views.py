@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
+import re
 from django.views.decorators.http import require_POST
 
 from identity.access import has_permission
@@ -46,11 +47,14 @@ def channel_configuration(request):
                 "token_configured": bool(bale.encrypted_bot_token),
             }
             if token:
-                if len(token) < 20:
-                    messages.error(request, "Bot Token واردشده معتبر به نظر نمی‌رسد.")
+                if not re.fullmatch(r"[A-Za-z0-9:_-]{20,256}", token):
+                    messages.error(request, "قالب Bot Token معتبر نیست.")
                     return redirect("mfa:channel_configuration")
                 bale.encrypted_bot_token = encrypt_secret(token)
             if username:
+                if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
+                    messages.error(request, "نام کاربری ربات بله معتبر نیست.")
+                    return redirect("mfa:channel_configuration")
                 bale.bot_username = username
             bale.is_enabled = request.POST.get("bale_enabled") == "on" and bool(bale.encrypted_bot_token) and bool(bale.bot_username)
             bale.updated_by = request.user
