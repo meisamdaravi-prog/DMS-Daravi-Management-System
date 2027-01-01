@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/identity-rbac-platform-foundation
+      - feature/mfa-otp-email-bale-foundation
   pull_request:
     branches:
       - main
@@ -36,6 +37,10 @@ jobs:
         run: |
           python manage.py makemigrations identity --settings=dms_preview.test
           cat identity/migrations/000*.py
+      - name: Generate and inspect MFA migration
+        run: |
+          python manage.py makemigrations mfa --settings=dms_preview.test
+          cat mfa/migrations/000*.py
       - name: Django system checks
         run: python manage.py check --settings=dms_preview.test
       - name: Migration consistency
