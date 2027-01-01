@@ -101,18 +101,18 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None):
                 challenge.status = OTPChallenge.Status.LOCKED
             challenge.save(update_fields=("failed_attempts", "status"))
             return False
-        if purpose == "verify_destination" and UserDeliveryAddress.objects.filter(
-            channel=challenge.channel, address=challenge.destination,
-            is_active=True, is_verified=True,
-        ).exclude(user=user).exists():
-            return False
-        challenge.status = OTPChallenge.Status.CONSUMED
-        challenge.consumed_at = now
-        challenge.save(update_fields=("status", "consumed_at"))
         if purpose == "verify_destination":
+            if UserDeliveryAddress.objects.filter(
+                channel=challenge.channel, address=challenge.destination,
+                is_active=True, is_verified=True,
+            ).exclude(user=user).exists():
+                return False
             updated = UserDeliveryAddress.objects.filter(
                 user=user, channel=challenge.channel, address=challenge.destination, is_active=True
             ).update(is_verified=True, verified_at=now)
             if not updated:
                 return False
+        challenge.status = OTPChallenge.Status.CONSUMED
+        challenge.consumed_at = now
+        challenge.save(update_fields=("status", "consumed_at"))
         return True
