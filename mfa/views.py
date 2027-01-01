@@ -27,7 +27,7 @@ def security_settings(request):
         "addresses": addresses,
         "user_mfa": user_mfa,
         "platform_requires_mfa": bool(platform_policy and platform_policy.require_mfa),
-        "email": request.user.email,
+        "email": (addresses.filter(channel="email").first().address if addresses.filter(channel="email").first() else request.user.email),
         "email_address": addresses.filter(channel="email").first(),
         "bale_address": addresses.filter(channel="bale").first(),
         "email_enabled": bool(channels.get("email") and channels["email"].is_enabled),
