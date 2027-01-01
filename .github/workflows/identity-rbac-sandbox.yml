@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - feature/mfa-otp-email-bale-foundation
+      - security/mfa-audit-worker-hardening
   workflow_dispatch:
 
 permissions:
