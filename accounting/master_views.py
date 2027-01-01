@@ -16,7 +16,7 @@ CATALOG = {
     "account":(Account,tr_lazy("حساب"),["code","name","level","parent","category","is_treasury","active"]),
     "detail":(Detail,tr_lazy("تفصیلی"),["name","accounts","active"]),
     "party":(Party,tr_lazy("طرف حساب"),["code","name","active"]),
-    "unit":(Unit,tr_lazy("واحد"),["name"]),
+    "unit":(Unit,tr_lazy("واحد"),["name","active"]),
     "item":(Item,tr_lazy("کالا و خدمت"),["code","name","unit","active"]),
 }
 LABELS = {"name":tr_lazy("نام"),"code":tr_lazy("کد"),"address":tr_lazy("نشانی"),"company":tr_lazy("شرکت"),"active":tr_lazy("فعال"),
