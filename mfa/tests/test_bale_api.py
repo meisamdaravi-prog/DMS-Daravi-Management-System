@@ -1,9 +1,10 @@
+import urllib.error
 from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
-from mfa.channels.bale import call_bale
+from mfa.channels.bale import BaleAPIError, call_bale
 
 
 class BaleAPIHardeningTests(SimpleTestCase):
@@ -36,3 +37,15 @@ class BaleAPIHardeningTests(SimpleTestCase):
         mocked_open.return_value = Response()
         with self.assertRaises(Exception):
             call_bale("getMe")
+
+    @patch("mfa.channels.bale.urllib.request.urlopen")
+    @patch("mfa.channels.bale.get_bale_config")
+    def test_http_error_does_not_expose_bot_token(self, mocked_config, mocked_open):
+        token = "12345678901234567890:secret_bot_token"
+        mocked_config.return_value = (object(), token)
+        mocked_open.side_effect = urllib.error.HTTPError(
+            f"https://tapi.bale.ai/bot{token}/getMe", 401, "Unauthorized", {}, None
+        )
+        with self.assertRaises(BaleAPIError) as caught:
+            call_bale("getMe")
+        self.assertNotIn(token, str(caught.exception))
