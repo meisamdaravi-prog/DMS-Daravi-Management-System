@@ -73,8 +73,12 @@ class ChartLifecycleTests(TestCase):
         self.assertEqual(event.details["before"]["name"],"جدید")
         self.assertEqual(event.details["after"]["name"],"نام جدید")
         pk=account.pk
-        delete_unused("account",pk)
-        self.assertFalse(Account.objects.filter(pk=pk).exists())
+        delete_unused("account",pk,actor_reference="test:admin")
+        account.refresh_from_db()
+        self.assertFalse(account.active)
+        self.assertTrue(Account.objects.filter(pk=pk).exists())
+        event=DocumentEvent.objects.get(object_type="account",object_id=pk,action="master_deactivated")
+        self.assertEqual(event.actor_reference,"test:admin")
 
     def test_tree_search_includes_ancestors(self):
         response=self.client.get(reverse("accounting:catalog_list",args=["account"]),{"q":"بانک"})
