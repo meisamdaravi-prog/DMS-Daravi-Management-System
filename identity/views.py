@@ -71,7 +71,7 @@ def login_view(request):
                     request.session.cycle_key()
                     challenge = issue_otp(
                         user=user, channel=destination.channel, purpose="login_mfa",
-                        binding=request.session.session_key, client_ip=request_client_ip(request),
+                        binding=request.session.session_key,
                     )
                     request.session["mfa_pending_user_id"] = user.pk
                     request.session["mfa_login_challenge_id"] = str(challenge.pk)
