@@ -129,12 +129,15 @@ def verify_otp(*, challenge_id, user, code, purpose, binding=None):
         return True
 
 
-def all_active_users_have_mfa_destination():
+def all_active_users_have_mfa_destination(*, excluding_channel=None):
     """Check readiness using the actual preferred channel of MFA-enabled users."""
     User = get_user_model()
-    enabled_channels = MFAChannelConfiguration.objects.filter(
+    enabled_channel_query = MFAChannelConfiguration.objects.filter(
         is_enabled=True, channel__in=("email", "bale")
-    ).values("channel")
+    )
+    if excluding_channel:
+        enabled_channel_query = enabled_channel_query.exclude(channel=excluding_channel)
+    enabled_channels = enabled_channel_query.values("channel")
     covered_users = UserDeliveryAddress.objects.filter(
         is_active=True, is_verified=True, channel__in=enabled_channels
     ).values("user_id")

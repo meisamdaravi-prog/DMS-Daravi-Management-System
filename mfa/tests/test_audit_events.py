@@ -58,3 +58,44 @@ class MFAUserAuditTests(TestCase):
         self.assertEqual(event.before["is_enabled"], False)
         self.assertEqual(event.after["is_enabled"], True)
         self.assertEqual(event.after["preferred_channel"], "email")
+
+    def test_user_mfa_setting_rolls_back_when_audit_write_fails(self):
+        from unittest.mock import patch
+
+        MFAChannelConfiguration.objects.update_or_create(
+            channel="email", defaults={"is_enabled": True}
+        )
+        UserDeliveryAddress.objects.create(
+            user=self.user, channel="email", address="rollback@example.com",
+            is_active=True, is_verified=True, verified_at=timezone.now(),
+        )
+        with patch.object(AuditEvent.objects, "create", side_effect=RuntimeError("audit unavailable")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    reverse("mfa:update_user_mfa"),
+                    {
+                        "current_password": "StrongPassword123!",
+                        "enabled": "on",
+                        "preferred_channel": "email",
+                    },
+                )
+        self.assertFalse(UserMFASettings.objects.filter(user=self.user, is_enabled=True).exists())
+
+    def test_bale_link_request_rolls_back_when_audit_write_fails(self):
+        from unittest.mock import patch
+
+        MFAChannelConfiguration.objects.update_or_create(
+            channel="bale",
+            defaults={
+                "is_enabled": True, "bot_username": "dms_test_bot",
+                "encrypted_bot_token": b"encrypted-test-token",
+            },
+        )
+        with patch.object(AuditEvent.objects, "create", side_effect=RuntimeError("audit unavailable")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    reverse("mfa:start_bale_link"),
+                    {"current_password": "StrongPassword123!"},
+                )
+        from mfa.models import BaleLinkRequest
+        self.assertFalse(BaleLinkRequest.objects.filter(user=self.user).exists())
