@@ -112,3 +112,37 @@ class CustomRoleLifecycleTests(TestCase):
         self.assertEqual(response.status_code, 302)
         role.refresh_from_db()
         self.assertFalse(role.is_active)
+
+    def test_company_membership_revoke_http_endpoint(self):
+        self.client.force_login(self.actor)
+        response = self.client.post("/identity/company-membership/revoke/", {
+            "membership_id": self.target_company.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.target_company.refresh_from_db()
+        self.assertEqual(self.target_company.status, CompanyMembership.Status.REVOKED)
+        self.assertTrue(self.target_branch.revoked_at is None)
+        self.target_branch.refresh_from_db()
+        self.assertEqual(self.target_branch.status, BranchMembership.Status.REVOKED)
+
+    def test_sales_invoice_edit_grant_and_revoke_http_endpoints(self):
+        from identity.access_models import BranchPermissionGrant
+
+        self.client.force_login(self.actor)
+        response = self.client.get("/identity/sales-invoice-edit-access/")
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post("/identity/sales-invoice-edit-access/", {
+            "action": "grant", "branch_membership_id": self.target_branch.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        grant = BranchPermissionGrant.objects.get(
+            branch_membership=self.target_branch,
+            permission__code="invoice.sales.edit",
+            revoked_at__isnull=True,
+        )
+        response = self.client.post("/identity/sales-invoice-edit-access/", {
+            "action": "revoke", "grant_id": grant.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        grant.refresh_from_db()
+        self.assertIsNotNone(grant.revoked_at)
